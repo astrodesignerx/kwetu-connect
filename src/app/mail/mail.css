@@ -231,7 +231,7 @@
 
 .mail-app .bulk .btn { height: 26px; padding: 0 8px; font-size: 12.5px; }
 
-.mail-app .list-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 6px 10px; }
+.mail-app .list-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 6px 6px 10px; }
 
 .mail-app .group-h { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px; font-size: 12px; font-weight: 550; color: var(--faint); }
 
@@ -2042,3 +2042,8 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
 /* Audit fixes. `.cl-row span { display: block }` outranked these, so they carry the row class. */
 .mail-app .cl-row span.av { display: grid; place-items: center; }
 .mail-app .cl-row .cl-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+/* List motion: rows arriving rise in; a row that leaves fades out where it was (MailList useListMotion). */
+.mail-app .work > .list .row { animation: mail-row-in 200ms cubic-bezier(.2, 0, 0, 1); }
+.mail-app .work > .list .row-ghost { z-index: 1; pointer-events: none; animation: none; }
+@keyframes mail-row-in { from { opacity: 0; transform: translateY(4px); } }

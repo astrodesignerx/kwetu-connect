@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import MailDesk from "./MailDesk";
-import { mailDrafts, mailFolders, mailList, mailStatus, mailThread, type MessageRow, type ThreadMessage } from "@/app/mail/actions";
+import { mailAct, mailDrafts, mailFolders, mailList, mailStatus, mailThread, type MessageRow, type ThreadMessage } from "@/app/mail/actions";
 import { mailFollowUps, mailWaiting, mailWorkspace } from "@/app/mail/kca-actions";
 import { readMailHref } from "./mail-url";
 
@@ -121,4 +121,36 @@ it("says so and drops the conversation from the address when it has gone", async
   await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery="" initialLocation={at}/>));
   expect(host.querySelector(".toast")?.textContent).toContain("no longer here");
   expect(here()).toBe("/mail");
+});
+
+const pause = (ms:number) => act(async ()=>{ await new Promise((r)=>setTimeout(r, ms)); });
+const threadCalls = (uid:number, peek?:boolean) => vi.mocked(mailThread).mock.calls.filter((c)=>c[2]===uid && (peek===undefined || !!c[4]===peek)).length;
+
+it("reads the next conversation ahead without marking it read, then opens it at once", async () => {
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await openRow("Kisumu screen");
+  await pause(700);
+  expect(threadCalls(2, true)).toBe(1);
+  await act(async ()=>{ window.dispatchEvent(new KeyboardEvent("keydown", {key:"j"})); });
+  expect(subject()).toBe("Deposit paid");
+  expect(threadCalls(2, false)).toBe(0);
+});
+
+it("marks a conversation read when it opens from memory unread", async () => {
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[row("Kisumu screen", 1), {...row("Deposit paid", 2), seen:false}], total:2}});
+  vi.mocked(mailAct).mockResolvedValue({ok:true, data:true});
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await openRow("Kisumu screen");
+  await pause(700);
+  await openRow("Deposit paid");
+  expect(mailAct).toHaveBeenCalledWith("one", "INBOX", [2], "read");
+  expect(threadCalls(2, false)).toBe(0);
+});
+
+it("stays put when K is pressed on the first conversation", async () => {
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await openRow("Kisumu screen");
+  await act(async ()=>{ window.dispatchEvent(new KeyboardEvent("keydown", {key:"k"})); });
+  expect(threadCalls(1)).toBe(1);
+  expect(subject()).toBe("Kisumu screen");
 });

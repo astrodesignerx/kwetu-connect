@@ -111,11 +111,11 @@ export function demoList(account: MailAccount, folder: string, query: { unread?:
   };
 }
 
-export function demoThread(account: MailAccount, folder: string, uid: number, subject: string) {
+export function demoThread(account: MailAccount, folder: string, uid: number, subject: string, markRead = true) {
   const b = box(account);
   const opened = b.messages.find((m) => m.mailbox === folder && m.uid === uid);
   if (!opened) throw new MailError("That message is no longer there.");
-  opened.seen = true;
+  if (markRead) opened.seen = true;
   const key = normaliseSubject(subject);
   return sameConversation(opened, b.messages.filter((m) => m === opened || ((m.mailbox === folder || m.mailbox === "Sent") && normaliseSubject(m.subject) === key)), account.email)
     .sort((a, b2) => (a.date ?? "").localeCompare(b2.date ?? ""))

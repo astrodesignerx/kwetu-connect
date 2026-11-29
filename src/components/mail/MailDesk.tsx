@@ -53,6 +53,10 @@ type MailPage={scope:MailScope;items:ConversationRow[];total:number;error:string
 type Toast={id:number;text:string;accessible?:string;undo?:()=>void|Promise<void>};
 const newestFirst=(a:MessageRow,b:MessageRow)=>(b.date??"").localeCompare(a.date??"");
 const WEEK=7*86_400_000;
+/** Conversations kept in memory, how long one counts as current, and how long to stay on one before reading the next. */
+const THREAD_KEEP=30,THREAD_FRESH=120_000,READ_AHEAD_MS=500;
+const keptAt=()=>Date.now(),stillFresh=(at:number)=>Date.now()-at<THREAD_FRESH;
+const threadId=(accountId:string,row:Pick<MessageRow,"mailbox"|"uid">)=>`${accountId}:${row.mailbox}:${row.uid}`;
 const daysFromNow=(days:number)=>new Date(Date.now()+days*86_400_000).toISOString();
 export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",initialView="Inbox",initialLocation}:{initialAccounts:AccountView[];initialQuery:string;demo?:boolean;me?:string;initialView?:View;initialLocation?:MailLocation}) {
   const start=initialLocation??{view:initialView,accountId:initialAccounts[0]?.id??"",filter:"all",search:initialQuery,clientId:"",open:null};
@@ -75,6 +79,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   const compose=useRef<MailComposeHandle>(null),afterClose=useRef<(()=>void)|null>(null),openSequence=useRef(0),listVersion=useRef(0),mutation=useRef(false),toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null),anchor=useRef<string|null>(null),known=useRef({unread,accountId});
   // The address bar: what was last written, how the next change is recorded, and the conversation being restored.
   const written=useRef<{href:string;at:MailLocation}|null>(null),historyMode=useRef<"push"|"replace"|null>(null),restoring=useRef(""),applyAddress=useRef<()=>void>(()=>{});
+  const threads=useRef(new Map<string,{at:number;messages:ThreadMessage[]}>()),reading=useRef(new Set<string>()),aheadTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const account=accounts.find((a)=>a.id===accountId),selected=picked?.row??null,special=SPECIAL[view]??"inbox";
   const folder=view==="Starred"?"__starred__":boxes.find((b)=>b.special===special)?.path??(special==="inbox"?"INBOX":"");
   const nonMail=["Today","Clients","Templates","Mailboxes"].includes(view),fullWork=nonMail||view==="Drafts",setup=!accounts.length;
@@ -121,7 +126,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
     if(phone){setDrawerOpen((v)=>!v);return;}
     setCollapsed((was)=>{const next=!was;try{if(next)localStorage.setItem(SIDE_KEY,"collapsed");else localStorage.removeItem(SIDE_KEY);}catch{}return next;});
   }
-  useEffect(()=>()=>{if(toastTimer.current)clearTimeout(toastTimer.current);},[]);
+  useEffect(()=>()=>{if(toastTimer.current)clearTimeout(toastTimer.current);if(aheadTimer.current)clearTimeout(aheadTimer.current);},[]);
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30_000);return()=>clearInterval(timer);},[]);
   function notify(text:string,undo?:Toast["undo"],accessible?:string) {
     if(toastTimer.current)clearTimeout(toastTimer.current);
@@ -240,20 +245,51 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   function patchMeta(row:ThreadMeta){setWorkspace((w)=>w?{...w,meta:[...w.meta.filter((m)=>m.thread_key!==row.thread_key),row]}:w);}
 
   /* Opening and replying */
+  /** Keeps a conversation that has been read, newest use last, so going back to it or stepping onto it shows at once. */
+  function remember(key:string,messages:ThreadMessage[]){const kept=threads.current;kept.delete(key);kept.set(key,{at:keptAt(),messages});while(kept.size>THREAD_KEEP)kept.delete(kept.keys().next().value!);}
+  /** Reads the next conversation in the list without marking it read, once the person has stayed on this one for a moment. */
+  function readAhead(row:MessageRow,sequence:number){
+    const at=conversations.findIndex((r)=>sameConversation(r,row)),next=at>=0?conversations[at+1]:undefined;
+    if(!next)return;
+    const id=rowAccount(next),key=threadId(id,next);
+    if(threads.current.has(key)||reading.current.has(key))return;
+    if(aheadTimer.current)clearTimeout(aheadTimer.current);
+    aheadTimer.current=setTimeout(()=>{
+      aheadTimer.current=null;
+      if(sequence!==openSequence.current||threads.current.has(key)||reading.current.has(key))return;
+      reading.current.add(key);
+      void mailRequest(mailThread(id,next.mailbox,next.uid,next.subject,true)).then((r)=>{reading.current.delete(key);if(r.ok)remember(key,r.data);});
+    },READ_AHEAD_MS);
+  }
   async function openRaw(row:MessageRow,replyNow=false,motion:MotionType="mail-open"){
-    const id=rowAccount(row),sequence=++openSequence.current,openScope=scope;
-    withMotion(motion,()=>{selectMailbox(id);if(nonMail||view==="Drafts")setView("Inbox");setPendingOpen(null);setPicked({accountId:id,row});setBriefOpen(false);setDraft(null);setThread({messages:[],loading:true,error:null});});
-    if(returned(row)){const p=rowParty(row);void mailRequest(mailSnooze(id,row.subject,p,null)).then((r)=>{if(r.ok)patchMeta(r.data);});}
-    const r=await mailRequest(mailThread(id,row.mailbox,row.uid,row.subject));if(sequence!==openSequence.current)return;
-    withMotion("mail-loaded",()=>{
-      setThread(r.ok?{messages:r.data,loading:false,error:null}:{messages:[],loading:false,error:r.error});
+    const id=rowAccount(row),sequence=++openSequence.current,openScope=scope,key=threadId(id,row);
+    // A conversation read in the last two minutes, or read ahead, shows straight away instead of a blank reader.
+    const cached=threads.current.get(key),fresh=!replyNow&&!!cached&&stillFresh(cached.at);
+    const show=(state:{messages:ThreadMessage[];loading:boolean;error:string|null})=>{selectMailbox(id);if(nonMail||view==="Drafts")setView("Inbox");setPendingOpen(null);setPicked({accountId:id,row});setBriefOpen(false);setDraft(null);setThread(state);};
+    const settle=(r:Awaited<ReturnType<typeof mailThread>>)=>{
+      setThread(r.ok?{messages:r.data,loading:false,error:null}:{messages:cached?.messages??[],loading:false,error:r.error});
       if(!r.ok)return;
       setPicked({accountId:id,row:{...row,seen:true}});
       if(!row.seen&&row.mailbox===(boxes.find((b)=>b.special==="inbox")?.path??"INBOX")&&id===accountId)setUnread((n)=>Math.max(0,n-1));
       setPage((old)=>old?.scope===openScope?{...old,items:old.items.map((m)=>rowAccount(m)===id&&m.uid===row.uid&&m.mailbox===row.mailbox?{...m,seen:true}:m)}:old);
-    });
+    };
+    if(returned(row)){const p=rowParty(row);void mailRequest(mailSnooze(id,row.subject,p,null)).then((r)=>{if(r.ok)patchMeta(r.data);});}
+    if(fresh){
+      // Already read: only the read mark is left to send, and the reader opens in one step.
+      const r={ok:true as const,data:cached.messages.map((m)=>m.mailbox===row.mailbox&&m.uid===row.uid?{...m,seen:true}:m)};
+      withMotion(motion,()=>{show({messages:r.data,loading:false,error:null});settle(r);});
+      if(!row.seen)void mailRequest(mailAct(id,row.mailbox,[row.uid],"read"));
+      remember(key,r.data);readAhead(row,sequence);
+      return;
+    }
+    withMotion(motion,()=>show({messages:cached?.messages??[],loading:true,error:null}));
+    const r=await mailRequest(mailThread(id,row.mailbox,row.uid,row.subject));if(sequence!==openSequence.current)return;
+    if(r.ok)remember(key,r.data);
+    // An older copy was already on screen: swap in the fresh one quietly rather than animating the same email again.
+    if(cached){settle(r);if(!r.ok)notify(r.error);}else withMotion("mail-loaded",()=>settle(r));
     if(r.ok){
       if(replyNow&&r.data.length)reply("reply",r.data.at(-1)!,"",id);
+      readAhead(row,sequence);
     }
   }
   function open(row:MessageRow,replyNow=false,motion:MotionType="mail-open"){withDraftClosed(()=>{void openRaw(row,replyNow,motion);});}
@@ -425,7 +461,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
       }
       if(fullWork)return;
       const index=selected?conversations.findIndex((r)=>sameConversation(r,selected)):-1;
-      if(key==="next"||key==="previous"){e.preventDefault();const row=conversations[Math.max(0,Math.min(conversations.length-1,index+(key==="next"?1:-1)))];if(row)open(row,false,"mail-step");return;}
+      if(key==="next"||key==="previous"){e.preventDefault();const row=conversations[Math.max(0,Math.min(conversations.length-1,index+(key==="next"?1:-1)))];if(row&&!(selected&&sameConversation(row,selected)))open(row,false,"mail-step");return;}
       if(!selected)return;
       if(key==="select"){const row=conversations[index];if(row)select(row,false);return;}
       if(key==="snooze"&&inbox){e.preventDefault();const menu=document.querySelector<HTMLDetailsElement>(".mail-app .snooze-wrap");if(menu){menu.open=true;menu.querySelector<HTMLButtonElement>(".menu button")?.focus();}return;}
@@ -523,7 +559,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   };
   const railItem=(name:View,icon:MailIconName)=><button type="button" key={name} className="rail-item" aria-current={view===name?"page":undefined} title={iconOnly?(name==="Mailboxes"?"Settings":name):undefined} onClick={()=>navigate(name)}><MailIcon name={icon} size="sm"/><span className="lbl">{name==="Mailboxes"?"Settings":name}</span>{badgeFor(name)}</button>;
   const replyAccountId=picked?.accountId??accountId;
-  const composeView=draft&&account?<MailCompose ref={compose} key={draft.saved?.id??draft.subject+draft.title} accountId={accountId} from={account.email} draft={draft} signature={workspace?.signature} templates={workspace?.templates} clients={clients} modes={draft.title!=="New email"&&latest?{reply:draftFor("reply",latest,replyAccountId),replyAll:draftFor("replyAll",latest,replyAccountId),forward:draftFor("forward",latest,replyAccountId)}:undefined} onClose={()=>afterModal(closeDraft)} onHold={(cancel)=>notify("Sending in 5 seconds",cancel,"If this page closes before the hold ends, the saved message stays in Drafts unsent.")} onSent={()=>afterModal(()=>{setDraft(null);setDraftsTick((n)=>n+1);notify(demo?"Saved to sample Sent. No email was delivered.":"Sent");setTick((n)=>n+1);})}/>:null;
+  const composeView=draft&&account?<MailCompose ref={compose} key={draft.saved?.id??draft.subject+draft.title} accountId={accountId} from={account.email} draft={draft} signature={workspace?.signature} templates={workspace?.templates} clients={clients} modes={draft.title!=="New email"&&latest?{reply:draftFor("reply",latest,replyAccountId),replyAll:draftFor("replyAll",latest,replyAccountId),forward:draftFor("forward",latest,replyAccountId)}:undefined} onClose={()=>afterModal(closeDraft)} onHold={(cancel)=>notify("Sending in 5 seconds",cancel,"If this page closes before the hold ends, the saved message stays in Drafts unsent.")} onSent={()=>afterModal(()=>{threads.current.clear();setDraft(null);setDraftsTick((n)=>n+1);notify(demo?"Saved to sample Sent. No email was delivered.":"Sent");setTick((n)=>n+1);})}/>:null;
   const syncFailed=syncError||account?.last_error,checked=checkedAgo(account?.last_synced_at,new Date(clock));
   const filters=inbox?["all","unread","waiting","starred","snoozed"]:["Spam","Bin","Snoozed"].includes(view)?[]:["all","unread","starred"];
   const resumable=latest?savedReply("reply",latest,picked?.accountId):undefined;

@@ -242,13 +242,15 @@ export interface ThreadMessage extends ParsedMessage { mailbox: string; seen: bo
  * A whole conversation in one connection: the opened message, plus the other messages in the same conversation in
  * this folder and in Sent, so your own replies read in order. The opened message is marked as read.
  */
-export async function mailThread(accountId: string, mailbox: string, uid: number, subject: string) {
+/** Reads a conversation. Opening it marks the message read, unless `peek` is set for reading ahead of the person. */
+export async function mailThread(accountId: string, mailbox: string, uid: number, subject: string, peek = false) {
   return run("thread", async (me): Promise<ThreadMessage[]> => {
     const account = await loadAccount(me, String(accountId));
     const folder = folderOk(mailbox);
     const opened = uidOk(uid);
     const key = normaliseSubject(String(subject ?? "")).slice(0, 200);
-    if (isDemoAccount(account)) return demoThread(account, folder, opened, key);
+    const markRead = peek !== true;
+    if (isDemoAccount(account)) return demoThread(account, folder, opened, key, markRead);
     return withImap(account, async (c) => {
       const boxes = classify(await c.list().catch(() => []));
       const sent = pathOf(boxes, "sent");
@@ -268,10 +270,10 @@ export async function mailThread(accountId: string, mailbox: string, uid: number
             try {
               const parsed = await parseSource(m.uid, m.source);
               if (!isOpened && normaliseSubject(parsed.subject) !== key) continue;
-              out.push({ ...parsed, mailbox: path, seen: isOpened || (m.flags?.has("\\Seen") ?? false), flagged: m.flags?.has("\\Flagged") ?? false });
+              out.push({ ...parsed, mailbox: path, seen: (isOpened && markRead) || (m.flags?.has("\\Seen") ?? false), flagged: m.flags?.has("\\Flagged") ?? false });
             } catch { /* One message that will not parse is left out. */ }
           }
-          if (path === folder) await c.messageFlagsAdd(String(opened), ["\\Seen"], { uid: true }).catch(() => undefined);
+          if (path === folder && markRead) await c.messageFlagsAdd(String(opened), ["\\Seen"], { uid: true }).catch(() => undefined);
         } finally { lock.release(); }
       }
       const openedMessage = out.find((m) => m.mailbox === folder && m.uid === opened);

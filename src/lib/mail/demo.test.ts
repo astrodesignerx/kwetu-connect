@@ -7,6 +7,14 @@ const account = (): MailAccount => ({ id: `t-${Math.random()}`, owner_email: "de
 afterEach(() => vi.unstubAllEnvs());
 
 describe("demo mailbox", () => {
+  it("reads ahead without marking the message read, and marks it when opened", () => {
+    const a = account();
+    const row = demoList(a, "INBOX", { unread: true }, 0, 1).items[0];
+    demoThread(a, row.mailbox, row.uid, row.subject, false);
+    expect(demoList(a, "INBOX", {}, 0, 100).items.find((m) => m.uid === row.uid)?.seen).toBe(false);
+    demoThread(a, row.mailbox, row.uid, row.subject);
+    expect(demoList(a, "INBOX", {}, 0, 100).items.find((m) => m.uid === row.uid)?.seen).toBe(true);
+  });
   it("only switches on for the dev server without Supabase", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", ""); vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", ""); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     vi.stubEnv("NODE_ENV", "development");

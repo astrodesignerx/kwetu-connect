@@ -1,4 +1,5 @@
 "use client";
+import { useLayoutEffect, useRef } from "react";
 import type { MessageRow, MailAction } from "@/app/mail/actions";
 import MailIcon, { type MailIconName } from "./MailIcon";
 import { conversationKey } from "@/lib/mail/kca";
@@ -30,6 +31,46 @@ export function listGroups<T extends MessageRow>(items: T[], { inbox, waitingKey
   const rank = (g: string) => FIRST.includes(g) ? FIRST.indexOf(g) : FIRST.length;
   return [...groups].sort(([a], [b]) => rank(a) - rank(b));
 }
+type Placed = { top: number; left: number; width: number; height: number; el: HTMLElement };
+const motionAllowed = () => typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+/**
+ * Small changes to the list move instead of jumping: a row that leaves (archived, moved, deleted) fades out
+ * where it was while the rows below slide up into its place, and rows pushed down by new mail slide down.
+ * A new folder, filter or page is a different list, so it simply appears.
+ */
+function useListMotion() {
+  const box = useRef<HTMLDivElement>(null), rows = useRef(new Map<string, HTMLElement>()), placed = useRef(new Map<string, Placed>());
+  useLayoutEffect(() => {
+    const list = box.current, before = placed.current;
+    if (!list) { placed.current = new Map(); return; }
+    const frame = list.getBoundingClientRect(), now = new Map<string, Placed>();
+    for (const [key, el] of rows.current) {
+      const r = el.getBoundingClientRect();
+      now.set(key, { top: r.top - frame.top + list.scrollTop - list.clientTop, left: r.left - frame.left - list.clientLeft, width: r.width, height: r.height, el });
+    }
+    placed.current = now;
+    if (!before.size || !motionAllowed() || typeof list.animate !== "function") return;
+    const kept = [...now.keys()].filter((key) => before.has(key)), gone = [...before.keys()].filter((key) => !now.has(key));
+    if (!kept.length || kept.length < before.size / 2) return;
+    for (const key of kept) {
+      const shift = before.get(key)!.top - now.get(key)!.top;
+      if (Math.abs(shift) > 1) now.get(key)!.el.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,0,0,1)" });
+    }
+    for (const key of gone.slice(0, 12)) {
+      const was = before.get(key)!;
+      if (was.top + was.height < list.scrollTop || was.top > list.scrollTop + list.clientHeight) continue;
+      const ghost = was.el.cloneNode(true) as HTMLElement;
+      ghost.classList.add("row-ghost");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.inert = true;
+      Object.assign(ghost.style, { position: "absolute", top: `${was.top}px`, left: `${was.left}px`, width: `${was.width}px`, height: `${was.height}px`, margin: "0" });
+      list.appendChild(ghost);
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-16px) scale(.98)" }], { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.catch(() => undefined).finally(() => ghost.remove());
+    }
+  });
+  const rowRef = (key: string) => (el: HTMLDivElement | null) => { if (el) rows.current.set(key, el); else rows.current.delete(key); };
+  return { box, rowRef };
+}
 export type RowMarks = { draft?: boolean; snoozedUntil?: string | null };
 export type RowContext = { business?: string; stage?: string; priceKes?: number };
 export default function MailList({items, selected, sentFolder, inbox, loading, error, hasMore, onOpen, onMore, onRetry, selectedKeys = [], onSelect, onAct, business, rowContext, assignment, waitingKeys, empty, party, returned, marks, now: clock, folderAction}: {
@@ -39,11 +80,12 @@ export default function MailList({items, selected, sentFolder, inbox, loading, e
   party?:Party; returned?:(m:MessageRow)=>boolean; marks?:(m:MessageRow)=>RowMarks; now?:number;
   folderAction?: { label: string; action: MailAction };
 }) {
+  const { box, rowRef } = useListMotion();
   const olderButton = hasMore && <button type="button" className="btn line mail-more" onClick={onMore} disabled={loading}>{loading ? "Loading" : "Show older"}</button>;
   if(error && !items.length) return <div className="empty-state" role="alert"><div><p>{error}</p><button type="button" className="btn line" onClick={onRetry}>Try again</button></div></div>;
   if(!items.length) return loading ? <div className="list-scroll" aria-label="Loading mail" aria-busy="true">{Array.from({length:6},(_,i)=><div key={i} className="mg-mail-skeleton"><span/><span/><span/></div>)}</div> : <div className="empty-state"><div><b>{hasMore ? "No matches on this page" : empty?.title ?? "No conversations"}</b>{hasMore ? olderButton : empty?.detail && <p>{empty.detail}</p>}</div></div>;
   const now=clock ? new Date(clock) : new Date(), ordered=listGroups(items,{inbox,waitingKeys,party,returned,now});
-  return <div className="list-scroll" aria-busy={loading}>{ordered.map(([group,rows])=><section key={group} aria-label={group}><h3 className="group-h"><span>{group}</span><span className="mono">{rows.length}</span></h3>{rows.map((m)=>{
+  return <div className="list-scroll" ref={box} aria-busy={loading}>{ordered.map(([group,rows])=><section key={group} aria-label={group}><h3 className="group-h"><span>{group}</span><span className="mono">{rows.length}</span></h3>{rows.map((m)=>{
     const person=sentFolder ? m.to[0] ? senderName(m.to[0]) : "No recipient" : senderName(m.from), key=rowKey(m);
     const waiting=inbox && (!waitingKeys || waitingKeys.has(key)) ? waitingFor(m.date,m.answered,m.from.address,now) : null;
     const assigned = assignment?.(m);
@@ -59,7 +101,7 @@ export default function MailList({items, selected, sentFolder, inbox, loading, e
     const avatarSeed = client || person || m.from.address;
     const avatarText = client ? initials(client, "") : initials(sentFolder ? m.to[0]?.name ?? "" : m.from.name, sentFolder ? m.to[0]?.address ?? "" : m.from.address);
     const hasMeta = !!(stage || priceKes || (!ctx?.business && client) || m.thread > 1 || m.flagged || waiting || assigned || mark.draft || mark.snoozedUntil || folderAction);
-    return <div key={key} className={`row ${!m.seen ? "unread" : ""} ${selectedKeys.includes(key) ? "is-sel" : ""}`} data-unread={!m.seen||undefined} aria-current={selected===key}>
+    return <div key={key} ref={rowRef(key)} className={`row ${!m.seen ? "unread" : ""} ${selectedKeys.includes(key) ? "is-sel" : ""}`} data-unread={!m.seen||undefined} aria-current={selected===key}>
       <button type="button" className="av av-btn" data-tone={avatarTone(avatarSeed)} aria-label={`Select ${m.subject}`} title="Select. Shift-click selects a range." aria-pressed={selectedKeys.includes(key)} onClick={(e)=>onSelect?.(m,e.shiftKey)}>{avatarText}<span className="tick"><MailIcon name="check" size="xs"/></span></button>
       <button type="button" className="row-main" onClick={(e) => e.shiftKey && onSelect ? onSelect(m,true) : onOpen(m)} aria-label={`${person}, ${m.subject}${m.seen ? "" : ", unread"}${m.thread > 1 ? `, ${m.thread} messages` : ""}${mark.draft ? ", draft saved" : ""}`}>
         <span className="row-top">
