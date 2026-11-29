@@ -3,14 +3,17 @@ import { listAccounts, type AccountView } from "@/lib/mail/accounts";
 import { encryptionConfigured } from "@/lib/mail/crypto";
 import { mailDemoEnabled } from "@/lib/mail/demo";
 import { seedDemoMailboxes } from "@/lib/mail/demo-sharing";
+import { readMailHref } from "@/components/mail/mail-url";
 import MailDesk from "@/components/mail/MailDesk";
 
 // Mail is read live from the mailbox's own server; a slow server gets up to a minute per step.
 export const maxDuration = 60;
 
-export default async function MailPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+type Search = Record<string, string | string[] | undefined>;
+
+export default async function MailPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaff("/mail");
-  const q = (await searchParams).q;
+  const params = await searchParams;
   const demo = mailDemoEnabled();
   if (!demo && !encryptionConfigured()) return <section className="panel mail-unavailable" role="status">
     <h1>Mail setup is incomplete</h1>
@@ -23,5 +26,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
     <h1>Could not load your mailboxes</h1>
     <p>Reload the page to try again.</p>
   </section>;
-  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={(Array.isArray(q) ? q[0] : q)?.slice(0, 200) ?? ""} />;
+  // The address names the view, mailbox and open conversation, so a reload or shared link lands in the same place.
+  const at = readMailHref(params, accounts.map((a) => a.id));
+  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={at.search} initialLocation={at} />;
 }

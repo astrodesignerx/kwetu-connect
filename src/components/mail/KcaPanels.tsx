@@ -83,7 +83,9 @@ export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=f
   const oldestWait = rows[0] ? waitingFor(rows[0].date, false, rows[0].from.address) : null;
   const startKes = manager ? manager.next.reduce((sum, b) => sum + b.priceKes, 0) : 0;
   const staffName = w?.people.find((p) => p.email.toLowerCase() === (me || w.me).toLowerCase())?.name.split(" ")[0] || "";
-  const summaryLine = rows.length
+  // Until the first check is back, nothing claims to be clear: the numbers wait rather than show 0.
+  const checking = !waiting, skel = <i className="stat-skel" aria-hidden="true" />;
+  const summaryLine = checking ? "Checking who is waiting on a reply." : rows.length
     ? `${rows.length === 1 ? "1 conversation is" : `${number(rows.length)} conversations are`} waiting on you.${oldestWait ? ` Oldest waited ${oldestWait}.` : ""}`
     : "You are caught up on every client reply.";
   return <div className={`brief-shell ${full ? "brief-full" : ""}`}>
@@ -103,9 +105,9 @@ export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=f
       </div>
       <div className="brief-stats">
         <button type="button" className="brief-stat hot" onClick={() => onGo?.("Inbox", "waiting")}>
-          <b>{number(rows.length)}</b>
+          <b>{checking ? skel : number(rows.length)}</b>
           <span>Waiting on you{waiting?.ok && waiting.data.partial ? " (partial)" : ""}</span>
-          <small>{oldestWait ? `oldest ${oldestWait}` : "all caught up"}</small>
+          <small>{checking ? "checking" : oldestWait ? `oldest ${oldestWait}` : "all caught up"}</small>
         </button>
         <button type="button" className="brief-stat" onClick={() => onGo?.("Inbox", "unread")}>
           <b>{number(unread)}</b>
@@ -113,17 +115,17 @@ export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=f
           <small>{mailboxCount > 1 ? `across ${mailboxCount} mailboxes` : "in this mailbox"}</small>
         </button>
         <button type="button" className="brief-stat" onClick={() => quiet[0] ? onOpen(quiet[0]) : onGo?.("Sent")}>
-          <b>{number(quiet.length)}</b>
+          <b>{!followUps ? skel : number(quiet.length)}</b>
           <span>No reply yet</span>
-          <small>{quiet[0] ? (quiet[0].to[0]?.name || quiet[0].to[0]?.address || "Follow up") : "none pending"}</small>
+          <small>{!followUps ? "checking" : quiet[0] ? (quiet[0].to[0]?.name || quiet[0].to[0]?.address || "Follow up") : "none pending"}</small>
         </button>
         <button type="button" className="brief-stat" onClick={() => onGo?.("Clients")}>
-          <b>{number(manager?.next.length ?? 0)}</b>
+          <b>{!w ? skel : number(manager?.next.length ?? 0)}</b>
           <span>Start this week</span>
-          <small>{startKes ? `${money(startKes)} booked` : "next 7 days"}</small>
+          <small>{!w ? "checking" : startKes ? `${money(startKes)} booked` : "next 7 days"}</small>
         </button>
       </div>
-      {!waiting&&<p className="muted">Checking conversations</p>}{waiting&&!waiting.ok&&<p className="alert" role="alert">{waiting.error}</p>}{waiting?.ok&&waiting.data.errors.map((error)=><p className="alert" role="alert" key={error}>{error}</p>)}
+      {checking&&<p className="sr" role="status">Checking conversations</p>}{waiting&&!waiting.ok&&<p className="alert" role="alert">{waiting.error}</p>}{waiting?.ok&&waiting.data.errors.map((error)=><p className="alert" role="alert" key={error}>{error}</p>)}
       <div className="brief-grid">
         <div className="brief-col">
           <div className="sec-h"><MailIcon name="hourglass" size="sm" />Waiting on you, oldest first<small>Reply clears it</small></div>
@@ -142,7 +144,7 @@ export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=f
                   <button type="button" className="btn line sm reply-hint" onClick={()=>onOpen(r,true)}><MailIcon name="reply" size="xs"/>Reply</button>
                 </div>
               </div>;
-            }) : <p className="brief-empty">Nobody is waiting on a reply right now.</p>}
+            }) : checking ? <div className="mg-mail-skeleton" aria-hidden="true"><span /><span /><span /></div> : <p className="brief-empty">Nobody is waiting on a reply right now.</p>}
           </article>
           {!!quiet.length && <>
             <div className="sec-h"><MailIcon name="sent" size="sm" />Sent, no reply yet</div>

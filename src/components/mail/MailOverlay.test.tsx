@@ -52,3 +52,13 @@ it("hands Escape straight to the owner when the exit waits for it, as New email 
   expect(host.querySelector("dialog")!.classList.contains("is-leaving")).toBe(false);
   await act(async () => root.unmount());
 });
+
+it("starts focus on the field marked data-autofocus, not the first button", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { MailModal } = await import("./MailOverlay");
+  const host = document.createElement("div");document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<MailModal label="Write an email" onClose={() => {}}><form><button type="button">Close</button><input aria-label="To" data-autofocus /></form></MailModal>));
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("To");
+  await act(async () => root.unmount());
+});

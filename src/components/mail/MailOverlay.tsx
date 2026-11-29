@@ -12,6 +12,7 @@ function awayFrom(panel:HTMLElement,from:DOMRect|null){
 /**
  * A modal dialog that grows out of the button that opened it and shrinks back into it, faster, when closed.
  * Escape, a click outside and any button marked data-modal-close all close it the same way.
+ * Focus starts on the control marked data-autofocus, if there is one.
  * With exitFirst off, those hand straight to onClose, which may refuse (a draft that fails to save);
  * the owner then plays the exit itself through the handle's leave() once it really closes.
  */
@@ -23,6 +24,8 @@ export function MailModal({label,onClose,children,className="",role,exitFirst=tr
     const el=ref.current,trigger=document.activeElement;
     from.current=trigger instanceof HTMLElement&&trigger!==document.body&&!el?.contains(trigger)?trigger.getBoundingClientRect():null;
     if(el&&!el.open)el.showModal();
+    // Opening a dialog focuses its first control, often the close button. The field marked data-autofocus gets it instead.
+    el?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     const p=el?.firstElementChild;
     if(p instanceof HTMLElement&&motionAllowed()&&typeof p.animate==="function")p.animate([{transform:awayFrom(p,from.current),opacity:0},{transform:"none",opacity:1}],{duration:240,easing:"cubic-bezier(.2,0,0,1)"});
     return ()=>{el?.close();};

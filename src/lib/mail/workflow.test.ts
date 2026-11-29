@@ -44,6 +44,13 @@ describe("conversations by subject and other party", () => {
 
 describe("snooze and follow-ups", () => {
   const now = Date.parse("2026-11-26T09:00:00.000Z");
+  it("finds snoozed conversations by their key, however old, newest message first", () => {
+    const old = row("Kisumu screen", "2026-09-01T08:00:00.000Z");
+    const reply = row("Re: Kisumu screen", "2026-09-02T08:00:00.000Z", { uid: 2, mailbox: "Sent", from: { name: "", address: me }, to: [{ name: "", address: "client@example.com" }] });
+    const other = row("Deposit", "2026-11-25T08:00:00.000Z", { uid: 3 });
+    const found = filterConversations([other, old, reply], { kind: "snoozed", subjects: [conversationKey("Kisumu screen", "client@example.com")] }, me);
+    expect(found.map((r) => r.uid)).toEqual([2]);
+  });
   it("leaves snoozed conversations out of waiting until the snooze ends", () => {
     const rows = [row("Question", "2026-11-25T08:00:00.000Z")];
     const key = conversationKey("Question", "client@example.com");

@@ -44,6 +44,16 @@ export async function mailAssigned(accountId?: string) {
     return { items: results.flatMap((r) => r.items), errors: results.flatMap((r) => r.errors), partial: results.some((r) => r.partial) };
   });
 }
+/** Every conversation in one mailbox that is snoozed until later, not just the ones on the first page of the inbox. */
+export async function mailSnoozed(accountId: string) {
+  return run(async (me) => {
+    await loadAccount(me, accountId);
+    const now = Date.now();
+    const keys = (await listMeta(me, accountId)).filter((m) => m.snoozed_until && Date.parse(m.snoozed_until) > now).map((m) => m.thread_key);
+    const result = await conversationRows(me, { kind: "snoozed", subjects: keys }, accountId);
+    return { items: result.items, errors: result.errors, partial: result.partial };
+  });
+}
 export async function mailDone(accountId: string, mailbox: string, uid: number, subject: string) {
   return run(async (me) => {
     await loadAccount(me, accountId);

@@ -8,11 +8,12 @@ import { isWaiting } from "./status";
 
 export type ConversationRow = MessageRow & { accountId: string };
 /** `subjects` holds conversation keys; older subject-only keys still match. */
-export type ConversationQuery = { kind: "waiting" } | { kind: "client"; emails: string[] } | { kind: "assigned"; subjects: string[] } | { kind: "followup" };
+export type ConversationQuery = { kind: "waiting" } | { kind: "client"; emails: string[] } | { kind: "assigned" | "snoozed"; subjects: string[] } | { kind: "followup" };
+const byKey = (query: ConversationQuery): query is { kind: "assigned" | "snoozed"; subjects: string[] } => query.kind === "assigned" || query.kind === "snoozed";
 const snoozed = (meta: ThreadMeta | undefined, now: number) => !!meta?.snoozed_until && Date.parse(meta.snoozed_until) > now;
 export function filterConversations(items: MessageRow[], query: ConversationQuery, me: string, inboxPaths = ["INBOX"], meta: ThreadMeta[] = [], now = Date.now()) {
   const emails = query.kind === "client" ? new Set(query.emails.map(emailKey)) : new Set<string>();
-  const subjects = query.kind === "assigned" ? new Set(query.subjects) : new Set<string>();
+  const subjects = byKey(query) ? new Set(query.subjects) : new Set<string>();
   const sorted = [...items].sort((a,b) => (b.date ?? "").localeCompare(a.date ?? ""));
   // One row per conversation (subject and other party), the newest message, plus when the other party last wrote.
   const groups = new Map<string, { row: MessageRow; party: string; heard: string }>();
@@ -22,7 +23,7 @@ export function filterConversations(items: MessageRow[], query: ConversationQuer
     const seen = groups.get(key);
     if (seen) { if (incoming && !seen.heard) seen.heard = row.date ?? ""; continue; }
     if (query.kind === "client" && ![row.from, ...row.to, ...(row.cc ?? [])].some((a) => emails.has(emailKey(a.address)))) continue;
-    if (query.kind === "assigned" && !subjects.has(key) && !subjects.has(threadKey(row.subject))) continue;
+    if (byKey(query) && !subjects.has(key) && !subjects.has(threadKey(row.subject))) continue;
     groups.set(key, { row, party, heard: incoming ? row.date ?? "" : "" });
   }
   const result = [...groups.values()];
@@ -42,7 +43,7 @@ export function filterConversations(items: MessageRow[], query: ConversationQuer
 /** One connection per account. Searches and reads are bounded; the UI discloses a partial result. */
 export async function conversationRows(me: string, query: ConversationQuery, onlyAccount?: string) {
   const accounts = onlyAccount ? [await loadAccount(me, onlyAccount)] : await Promise.all((await listAccounts(me)).map((a) => loadAccount(me, a.id)));
-  if (query.kind === "assigned" && !query.subjects.length) return { items: [], partial: false, errors: [] };
+  if (byKey(query) && !query.subjects.length) return { items: [], partial: false, errors: [] };
   const pairs = await Promise.all(accounts.map(async (account) => [account, ["waiting", "followup"].includes(query.kind) ? await listMeta(me, account.id).catch(() => []) : []] as const));
   // Follow-ups only open the mailboxes that have a reminder due.
   const due = (meta: ThreadMeta[]) => meta.some((m) => m.remind_at && Date.parse(m.remind_at) <= Date.now());
@@ -52,11 +53,11 @@ export async function conversationRows(me: string, query: ConversationQuery, onl
       const inboxPaths = ["INBOX"];
       let items: MessageRow[] = [];
       if (isDemoAccount(account)) {
-        items = demoFolders(account).boxes.filter((b) => !["spam", "trash", "drafts"].includes(b.special)).flatMap((b) => demoList(account, b.path, {}, 0, 1000).items);
+        items = demoFolders(account).boxes.filter((b) => !["spam", "trash", "drafts"].includes(b.special) && (query.kind !== "snoozed" || ["inbox", "sent"].includes(b.special))).flatMap((b) => demoList(account, b.path, {}, 0, 1000).items);
       } else {
         items = await withImap(account, async (c) => {
           const rows: MessageRow[] = [];
-          const boxes = classify(await c.list()).filter((b) => !["spam", "trash", "drafts"].includes(b.special) && (!["waiting", "followup"].includes(query.kind) || ["inbox", "sent"].includes(b.special)));
+          const boxes = classify(await c.list()).filter((b) => !["spam", "trash", "drafts"].includes(b.special) && (!["waiting", "followup", "snoozed"].includes(query.kind) || ["inbox", "sent"].includes(b.special)));
           for (const box of boxes) {
             if (box.special === "inbox") inboxPaths.push(box.path);
             const lock = await c.getMailboxLock(box.path);

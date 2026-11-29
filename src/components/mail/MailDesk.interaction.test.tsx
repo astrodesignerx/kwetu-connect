@@ -4,14 +4,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import MailDesk from "./MailDesk";
 import { mailDrafts, mailFolders, mailList, mailMove, mailStatus, mailThread } from "@/app/mail/actions";
-import { mailAssigned, mailFollowUps, mailWaiting, mailWorkspace } from "@/app/mail/kca-actions";
+import { mailAssigned, mailFollowUps, mailSnoozed, mailWaiting, mailWorkspace } from "@/app/mail/kca-actions";
+import { conversationKey } from "@/lib/mail/kca";
 import type { MessageRow } from "@/app/mail/actions";
 
 vi.mock("@/app/mail/actions", () => ({
   mailAct:vi.fn(), mailDeleteDraft:vi.fn(), mailDrafts:vi.fn(), mailFolders:vi.fn(), mailList:vi.fn(), mailMove:vi.fn(), mailSaveDraft:vi.fn(), mailStatus:vi.fn(), mailThread:vi.fn(), mailUndoMove:vi.fn(),
 }));
 vi.mock("@/app/mail/kca-actions", () => ({
-  mailAssigned:vi.fn(), mailDone:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSnooze:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
+  mailAssigned:vi.fn(), mailDone:vi.fn(), mailSnoozed:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSnooze:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
 }));
 vi.mock("@/app/manage/auth-actions", () => ({ signOut:vi.fn(), signOutOfMail:vi.fn() }));
 
@@ -116,4 +117,27 @@ it("uses the waiting conversation's mailbox to address an immediate reply", asyn
   await act(async ()=>host.querySelector<HTMLButtonElement>(".reply-hint")!.click());
   expect(host.querySelector<HTMLInputElement>('input[name="to"]')?.value).toBe("ada@example.test");
   expect(host.querySelector(".dock-from")?.textContent).toContain("two@example.test");
+});
+
+it("lists every snoozed conversation, not only those on the first inbox page", async () => {
+  const old = {...message("Old booking", 99), accountId:"one"};
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[message("Recent")], total:120}});
+  vi.mocked(mailSnoozed).mockResolvedValue({ok:true, data:{items:[old], partial:false, errors:[]}});
+  vi.mocked(mailWorkspace).mockResolvedValue({ok:true, data:{me:"one@example.test", today:"2026-11-30", directory:null, templates:[], notes:[], people:[], links:[], signature:"", errors:[],
+    meta:[{mailbox_id:"one", thread_key:conversationKey("Old booking", "ada@example.test"), assigned_email:null, snoozed_until:"2099-01-01T08:00:00.000Z", updated_at:"2026-11-29T08:00:00.000Z"}]}});
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery="" initialView="Snoozed"/>));
+  expect(mailSnoozed).toHaveBeenCalledWith("one");
+  expect(Array.from(host.querySelectorAll(".row-subj")).map((r)=>r.textContent?.trim())).toEqual(["Old booking"]);
+  expect(host.querySelector(".mail-more")).toBeNull();
+});
+
+it("does not call the inbox clear while the first check is still running", async () => {
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[], total:0}});
+  vi.mocked(mailWaiting).mockReturnValue(new Promise(()=>{}));
+  vi.mocked(mailFollowUps).mockReturnValue(new Promise(()=>{}));
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  const brief = host.querySelector(".brief")!.textContent ?? "";
+  expect(brief).not.toContain("Nobody is waiting");
+  expect(brief).not.toContain("all caught up");
+  expect(host.querySelectorAll(".brief .stat-skel").length).toBeGreaterThan(0);
 });
