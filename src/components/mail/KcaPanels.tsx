@@ -57,7 +57,6 @@ export function Inspector({match,workspace:w,accountId,subject,party="",onClient
     {booking&&match.booking&&w.directory&&<section className="insp-sec"><div className="insp-h"><MailIcon name="calendar"/><h3>Booking</h3></div><BookingCard booking={match.booking} data={w.directory} today={w.today}/>{match.by && <small className="muted">Matched by {match.by === "reference" ? "booking reference" : "email address"}</small>}</section>}
     {w.directory&&!match.booking&&<section className="insp-sec"><QuickQuote settings={w.directory.settings} today={w.today} onInsert={onReplyText}/></section>}
     <section className="insp-sec"><div className="insp-h"><MailIcon name="assigned"/><h3>Team</h3></div><label className="team-assignment">Assigned to<select aria-label="Assign conversation" value={assigned??""} disabled={busy||!w.people.length} onChange={async(e)=>{const email=e.target.value;setBusy(true);const r=await mailRequest(mailAssign(accountId,subject,email||null,party));setBusy(false);if(r.ok){onUpdated();setMessage(email?"Assignment saved":"Unassigned");}else setMessage(r.error);}}><option value="">{assigned ? "Unassign" : "Unassigned"}</option>{w.people.map((p)=><option key={p.email} value={p.email}>{p.name}{p.email===w.me?" (you)":""}</option>)}</select></label>{!w.people.length&&<p className="muted">Team access could not be loaded. Refresh to try again.</p>}{message&&<p role="status">{message}</p>}{match.client?.emails[0]&&<NoteEditor key={match.client.emails[0]} email={match.client.emails[0]} note={w.notes.find((n)=>n.advertiser_email===match.client!.emails[0])} onSaved={onNote} sticky/>}</section>
-    {!!w.templates.length&&<section className="insp-sec"><div className="insp-h"><MailIcon name="templates"/><h3>Quick replies</h3></div><div className="qr-list">{w.templates.map((t)=><button type="button" key={t.id} onClick={()=>onReplyText(t.body)}>{t.name}<MailIcon name="enter" size="xs"/></button>)}</div></section>}
   </div></aside>;
 }
 
@@ -73,9 +72,10 @@ const ADVERT_LABEL: Record<ReturnType<typeof advertState>, string> = {
   none: "No advert yet",
 };
 
-export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=false,onGo,mailboxCount=1,me="",headerStart,onSearchPalette}:{
+/** Today: the morning brief across every mailbox. */
+export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,onGo,mailboxCount=1,me="",headerStart,onSearchPalette}:{
   workspace:Workspace|null; waiting:WaitingResult|null; followUps?:FollowUpResult|null; unread:number;
-  onOpen:(row:ConversationRow,reply?:boolean)=>void; full?:boolean; onGo?:(view:string,filter?:string)=>void;
+  onOpen:(row:ConversationRow,reply?:boolean)=>void; onGo?:(view:string,filter?:string)=>void;
   mailboxCount?:number; me?:string; headerStart?:ReactNode; onSearchPalette?:()=>void;
 }) {
   const data=w?.directory, manager=data&&managerBrief(data,w.today), match=data?matchIndex(data,w.links):null;
@@ -88,20 +88,20 @@ export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,full=f
   const summaryLine = checking ? "Checking who is waiting on a reply." : rows.length
     ? `${rows.length === 1 ? "1 conversation is" : `${number(rows.length)} conversations are`} waiting on you.${oldestWait ? ` Oldest waited ${oldestWait}.` : ""}`
     : "You are caught up on every client reply.";
-  return <div className={`brief-shell ${full ? "brief-full" : ""}`}>
-    {full && <header className="view-head">
+  return <div className="brief-shell brief-full">
+    <header className="view-head">
       {headerStart}
       <h1>Today <small>{briefDate(w?.today ?? new Date())}</small></h1>
       <span className="vh-sp" />
       {onSearchPalette && <button type="button" className="vsearch" onClick={onSearchPalette} aria-label="Search mail, clients and bookings"><MailIcon name="search" size="xs" /><span>Search mail, clients, bookings</span><kbd>/</kbd></button>}
-    </header>}
+    </header>
     <div className="main-scroll"><section className="brief">
       <div className="brief-head">
         <div>
-          <h2>{full && staffName ? `${greeting()}, ${staffName}` : "Morning brief"}</h2>
-          {full ? <p className="brief-lede">{summaryLine}</p> : <span className="brief-date mono">{briefDate(w?.today??new Date())}</span>}
+          <h2>{staffName ? `${greeting()}, ${staffName}` : "Morning brief"}</h2>
+          <p className="brief-lede">{summaryLine}</p>
         </div>
-        {full && onGo && <button type="button" className="btn gold" onClick={() => onGo("Inbox")}><MailIcon name="inbox" size="sm" />Open the inbox</button>}
+        {onGo && <button type="button" className="btn gold" onClick={() => onGo("Inbox")}><MailIcon name="inbox" size="sm" />Open the inbox</button>}
       </div>
       <div className="brief-stats">
         <button type="button" className="brief-stat hot" onClick={() => onGo?.("Inbox", "waiting")}>

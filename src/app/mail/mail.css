@@ -328,7 +328,6 @@
 
 .mail-app .brief-head h2 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; }
 
-.mail-app .brief-date { font-size: 13px; color: var(--muted); }
 
 .mail-app .counts { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
 
@@ -1195,9 +1194,6 @@ to { transform: scaleX(0); }
 /* Workflow: account menu appearance, snooze, reminders, formatting, signatures, selection, drafts, client links. */
 .mail-app .staff-account .menu { min-width: 232px; }
 .mail-app .menu-label { margin: 4px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
-.mail-app .theme-options { display: flex; flex-direction: column; }
-.mail-app .theme-options button[aria-pressed="true"] { color: var(--fg); font-weight: 500; }
-.mail-app .theme-options .theme-check { margin-left: auto; color: var(--gold-text); }
 .mail-app .menu .menu-hint { margin-left: auto; font: 500 11.5px/16px var(--f-mono); color: var(--faint); }
 .mail-app .menu-form { display: flex; gap: 6px; align-items: center; padding: 6px 4px 2px; }
 .mail-app .menu-form label { flex: 1; min-width: 0; }
@@ -1370,20 +1366,11 @@ to { transform: scaleX(0); }
 .mail-app .staff-account-side[open] .me-chevron { transform: rotate(180deg); }
 .mail-app .staff-account-side .menu { position: fixed; top: auto; bottom: 86px; left: 10px; right: auto; width: 224px; padding: 7px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow-dialog); transform-origin: bottom left; animation: mail-menu-up var(--t2) var(--ease); }
 .mail-app .app[data-side="collapsed"] .staff-account-side .menu { left: 78px; bottom: 14px; }
-.mail-app .theme-options { display: grid; gap: 2px; }
-.mail-app .theme-options button { min-height: 32px; padding: 4px 8px; border-radius: 8px; font-size: 13px; }
-.mail-app .theme-options button[aria-pressed="true"] { background: var(--gold-soft); color: var(--gold-text); font-weight: 650; }
 .mail-app .signout-btn:hover { background: var(--raise); color: var(--n); }
 
-.mail-app .side-boxes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 2px; transition: opacity var(--t1) var(--ease); }
-.mail-app .side-boxes button { display: inline-flex; align-items: center; gap: 6px; height: 24px; max-width: 100%; padding: 0 9px; border-radius: 7px; background: var(--side-2); color: var(--side-fg); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease); }
-.mail-app .side-boxes button:hover { background: var(--side-3); }
-.mail-app .side-boxes button[aria-pressed="true"] { background: rgb(251 176 64 / .16); color: var(--gold); font-weight: 600; }
-.mail-app .side-boxes i { width: 6px; height: 6px; border-radius: 50%; flex: none; background: #56d69b; }
 
 /* Icon-only collapsed sidebar (zero vertical jump!) */
-.mail-app .app[data-side="collapsed"] :is(.brand-text, .side-new > span, .rail-item .lbl, .me-text, .me-chevron, .side-boxes) { opacity: 0; visibility: hidden; transform: translateX(-6px); pointer-events: none; }
-.mail-app .app[data-side="collapsed"] .side-boxes { height: 0; padding: 0; overflow: hidden; }
+.mail-app .app[data-side="collapsed"] :is(.brand-text, .side-new > span, .rail-item .lbl, .me-text, .me-chevron) { opacity: 0; visibility: hidden; transform: translateX(-6px); pointer-events: none; }
 .mail-app .app[data-side="collapsed"] .side-label { opacity: 0; height: 1px; margin: 10px 8px; padding: 0; background: var(--side-3); }
 .mail-app .app[data-side="collapsed"] .rail .rail-item .badge { position: absolute; top: 4px; right: 4px; min-width: 7px; height: 7px; padding: 0; border-radius: 50%; font-size: 0; line-height: 0; background: var(--gold); }
 .mail-app .app[data-side="collapsed"] .rail .rail-item .badge.quiet { background: var(--side-mute); }
@@ -2047,3 +2034,11 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
 .mail-app .work > .list .row { animation: mail-row-in 200ms cubic-bezier(.2, 0, 0, 1); }
 .mail-app .work > .list .row-ghost { z-index: 1; pointer-events: none; animation: none; }
 @keyframes mail-row-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* Reader idle state: the starting point in the Inbox and each folder. */
+.mail-app .reader-idle .btn-row { justify-content: center; flex-wrap: wrap; }
+/* Account menu: one link to Settings, where Appearance lives. */
+.mail-app .staff-account .menu-link { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; text-align: left; }
+.mail-app .staff-account .menu-link:hover { background: var(--raise); }
+/* A single mailbox is shown, not offered as a choice. */
+.mail-app .mb-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

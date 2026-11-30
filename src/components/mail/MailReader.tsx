@@ -34,10 +34,10 @@ function AssignMenu({ people, assigned, me, onAssign }: { people: { name: string
 }
 
 export type ReplyKind = "reply" | "replyAll" | "forward";
-export default function MailReader({ accountId, mailboxEmail = "", special, messages, loading, error, flagged, onAct, onReply, replyPrimary = true, onBack, onRetry, children, chips, hero, bookedSeconds, onDone, done, waiting, onInspector, inspector, snoozedUntil, onSnooze, remindAt, onRemind, noReply, client, onClient, people, assignedEmail, onAssign, me }: {
+export default function MailReader({ accountId, mailboxEmail = "", special, messages, loading, error, flagged, onAct, onReply, onBack, onRetry, children, chips, hero, bookedSeconds, onDone, done, waiting, onInspector, inspector, snoozedUntil, onSnooze, remindAt, onRemind, noReply, client, onClient, people, assignedEmail, onAssign, me }: {
   accountId: string; mailboxEmail?: string; special: Special; messages: ThreadMessage[]; loading: boolean; error: string | null; flagged: boolean;
   onAct: (action: MailAction) => void; onReply: (kind: ReplyKind, message: ThreadMessage) => void; onBack: () => void; onRetry: () => void;
-  replyPrimary?: boolean; children?: React.ReactNode; chips?: React.ReactNode; hero?: React.ReactNode; bookedSeconds?: number; onDone?: () => void; done?: boolean; waiting?: boolean; onInspector?: () => void; inspector?: boolean;
+  children?: React.ReactNode; chips?: React.ReactNode; hero?: React.ReactNode; bookedSeconds?: number; onDone?: () => void; done?: boolean; waiting?: boolean; onInspector?: () => void; inspector?: boolean;
   snoozedUntil?: string | null; onSnooze?: (until: string | null) => void; remindAt?: string | null; onRemind?: (days: number | null) => void; noReply?: boolean;
   client?: { id: string; business: string } | null; onClient?: (id: string) => void;
   people?: { name: string; email: string }[]; assignedEmail?: string | null; onAssign?: (email: string | null) => void; me?: string;
@@ -68,9 +68,9 @@ export default function MailReader({ accountId, mailboxEmail = "", special, mess
       {button("left", "Back to the list", onBack, undefined, "back-btn")}
       {client && onClient && <button type="button" className="reader-crumb" onClick={() => onClient(client.id)}><MailIcon name="building" size="xs" /><span>Clients</span><MailIcon name="right" size="xs" /><b>{client.business}</b></button>}
       <div className="tb-actions">
-        <button type="button" className={`btn sm ${replyPrimary ? "gold mg-primary" : "ghost"}`} onClick={() => onReply("reply", latest)}><MailIcon name="reply" size="sm" />Reply</button>
-        <button type="button" className={`btn sm ${done ? "ghost" : "tb-ok"}`} onClick={onDone} disabled={!onDone || done} aria-label={done ? "Done" : "Mark done"} title="Mark done  D"><MailIcon name="circleCheck" size="sm" /><span className="tb-hide-phone">{done ? "Done" : "Mark done"}</span></button>
-        {special === "inbox" ? button("archive", "Archive", () => onAct("archive"), "E") : special !== "sent" && button("inbox", "Move to inbox", () => onAct("inbox"))}
+        <button type="button" className="btn ghost sm" onClick={() => onReply("reply", latest)} title="Reply  R"><MailIcon name="reply" size="sm" />Reply</button>
+        <button type="button" className="btn ghost sm" onClick={onDone} disabled={!onDone || done} aria-pressed={done} aria-label={done ? "No reply needed" : "Mark no reply needed"} title={"Takes it off Needs your reply and keeps it in the inbox. A new message from the client brings it back.  D"}><MailIcon name="circleCheck" size="sm" /><span className="tb-hide-phone">No reply needed</span></button>
+        {special === "inbox" ? button("archive", "Archive: move out of the inbox", () => onAct("archive"), "E") : special !== "sent" && button("inbox", "Move to inbox", () => onAct("inbox"))}
         {button("star", flagged ? "Remove star" : "Star", () => onAct(flagged ? "unstar" : "star"), "S", flagged ? "tb-star star-on" : "tb-star", flagged)}
         {onSnooze && special === "inbox" && <SnoozeMenu until={snoozedUntil} onSnooze={onSnooze} />}
         {onAssign && people && people.length > 0 && <AssignMenu people={people} assigned={assignedEmail} me={me} onAssign={onAssign} />}
@@ -97,7 +97,7 @@ export default function MailReader({ accountId, mailboxEmail = "", special, mess
     <div className="main-scroll"><div className="read">
       <div className="subj">
         <h2 id="mail-subject">{latest.subject}</h2>
-        {done ? <span className="pill ok">Done</span> : waiting ? <span className="pill ember">Needs reply</span> : null}
+        {done ? <span className="pill ok">No reply needed</span> : waiting ? <span className="pill ember">Needs reply</span> : null}
         {noReply ? <span className="pill ember"><MailIcon name="bell" size="xs" />No reply yet</span> : remindAt ? <span className="pill info" title="Listed under No reply yet if nothing arrives by then"><MailIcon name="bell" size="xs" />Reminder {shortWhen(remindAt)}</span> : null}
         {snoozedUntil && <span className="pill mute"><MailIcon name="snooze" size="xs" />Snoozed until {shortWhen(snoozedUntil)}</span>}
       </div>

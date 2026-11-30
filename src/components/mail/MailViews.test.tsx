@@ -16,8 +16,17 @@ describe("Folder views", () => {
     expect(html).not.toContain("Morning brief</h2>");
   });
 
-  it("keeps the Morning brief in the Inbox", () => {
+  it("gives the Inbox a starting point and leaves the Morning brief to Today", () => {
     const html = renderToStaticMarkup(<MailDesk initialAccounts={accounts} initialQuery="" />);
-    expect(html).not.toContain("reader-idle");
+    expect(html).toContain("reader-idle");
+    expect(html).toContain("Today has the morning brief");
+    expect(html).not.toContain("brief-stats");
+  });
+
+  it("shows a single mailbox as its address, with no menu to choose from", () => {
+    const html = renderToStaticMarkup(<MailDesk initialAccounts={accounts} initialQuery="" />);
+    expect(html).toContain("mb-one");
+    expect(html).not.toContain('aria-label="Mailbox"');
+    expect(html).not.toContain("side-boxes");
   });
 });

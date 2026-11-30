@@ -113,7 +113,7 @@ it("uses the waiting conversation's mailbox to address an immediate reply", asyn
     ...waiting, from:[{name:"Sales", address:"two@example.test"}], to:[{name:"Ada", address:"ada@example.test"}],
     cc:[], references:[], inReplyTo:null, attachments:[], html:null, text:"Sent follow-up",
   }]});
-  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery="" initialView="Today"/>));
   await act(async ()=>host.querySelector<HTMLButtonElement>(".reply-hint")!.click());
   expect(host.querySelector<HTMLInputElement>('input[name="to"]')?.value).toBe("ada@example.test");
   expect(host.querySelector(".dock-from")?.textContent).toContain("two@example.test");
@@ -135,7 +135,7 @@ it("does not call the inbox clear while the first check is still running", async
   vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[], total:0}});
   vi.mocked(mailWaiting).mockReturnValue(new Promise(()=>{}));
   vi.mocked(mailFollowUps).mockReturnValue(new Promise(()=>{}));
-  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery="" initialView="Today"/>));
   const brief = host.querySelector(".brief")!.textContent ?? "";
   expect(brief).not.toContain("Nobody is waiting");
   expect(brief).not.toContain("all caught up");

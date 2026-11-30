@@ -15,7 +15,7 @@ import MailDesk from "./MailDesk";
 import MailIcon from "./MailIcon";
 import MailList from "./MailList";
 import MailReader from "./MailReader";
-import MailTheme, { MailAppearance } from "./MailTheme";
+import { MailAppearance, MailThemeCards } from "./MailTheme";
 import { dayGroup, initials, listTime, quoteBlock, replyRecipients, replySubject, splitAddresses, textToHtml, waitingFor } from "./mail-format";
 
 const NOW = new Date("2026-11-17T15:00:00Z"); // 18:00 in Nairobi
@@ -69,7 +69,9 @@ describe("Mail page", () => {
     expect(html).toContain("Connect your mailbox");
     expect(html).toContain("Use the address and password you sign in to webmail with.");
     expect(html).toContain("Connect an address once, then share it with the colleagues who answer it. The password is stored encrypted.");
-    expect(html).toContain('aria-label="Staff account and appearance"');
+    expect(html).toContain('aria-label="Staff account"');
+    // Settings has nothing to show until a mailbox is connected.
+    expect(html).not.toContain("Settings and appearance");
     expect(html).toContain('class="staff-account-email">staff@example.test</p>');
     expect(html).toContain(">Sign out</button>");
     expect(html.match(/mg-primary/g)).toHaveLength(1);
@@ -103,7 +105,7 @@ describe("Mail page", () => {
   it("renders the stored Graphite theme before hydration", () => {
     const html = renderToStaticMarkup(
       <MailAppearance className="mail-app" initialGraphite>
-        <MailTheme />
+        <MailThemeCards />
       </MailAppearance>,
     );
     expect(html).toContain('data-mail-theme="graphite"');
@@ -121,13 +123,16 @@ describe("Mail page", () => {
     expect(html).toContain('aria-hidden="true">3</span>');
   });
 
-  it("shows a conversation with Reply as the gold action and folder-appropriate moves", () => {
+  it("leaves the gold action to the reply bar, names No reply needed plainly and offers folder-appropriate moves", () => {
     const message: ThreadMessage = { uid: 2, mailbox: "INBOX", messageId: "<2@x>", inReplyTo: null, references: [], subject: "Eldoret screen", from: [{ name: "Brian", address: "brian@client.test" }], to: [{ name: "", address: "sales@example.test" }], cc: [{ name: "", address: "ops@client.test" }], date: "2026-11-17T12:00:00Z", html: "<p>Hello</p>", text: "Hello", attachments: [{ index: 0, filename: "brief.pdf", size: 2048, contentType: "application/pdf", inline: false }], seen: true, flagged: false };
     const props = { accountId: "a", messages: [message], loading: false, error: null, flagged: false, onAct: () => undefined, onReply: () => undefined, onBack: () => undefined, onRetry: () => undefined };
     const inbox = renderToStaticMarkup(<MailReader {...props} special="inbox" />);
-    expect(inbox.match(/mg-primary/g)).toHaveLength(1);
+    // The reply bar under the conversation is the main way to answer, so nothing in the toolbar is gold.
+    expect(inbox).not.toContain("mg-primary");
     expect(inbox).toContain("Reply all");
-    expect(inbox).toContain("aria-label=\"Archive\"");
+    expect(inbox).toContain("No reply needed");
+    expect(inbox).not.toContain("Mark done");
+    expect(inbox).toContain("aria-label=\"Archive: move out of the inbox\"");
     expect(inbox).toContain("/mail/attachment?account=a&amp;mailbox=INBOX&amp;uid=2&amp;i=0");
     expect(inbox).toContain("sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\"");
     const bin = renderToStaticMarkup(<MailReader {...props} special="trash" />);
@@ -154,12 +159,13 @@ describe("Mail page", () => {
     expect(xsFilled).toContain('class="lucide lucide-star ic xs ic-fill"');
   });
 
-  it("uses Lucide icons in MailDesk and ConnectMailbox with semantic Sign out and Shortcuts icons", () => {
+  it("uses Lucide icons in MailDesk and ConnectMailbox with semantic Sign out and Settings icons", () => {
     const desk = renderToStaticMarkup(<MailDesk initialAccounts={[{ id: "a", label: "sales@example.test", email: "sales@example.test" }]} initialQuery="" me="staff@example.test" />);
     expect(desk).toContain("lucide-log-out");
     expect(renderToStaticMarkup(<MailDesk initialAccounts={[]} initialQuery="" me="staff@example.test" />)).toContain("lucide-log-out");
     expect(desk).not.toContain("lucide-chevron-left");
-    expect(desk).toContain("lucide-keyboard");
+    // Shortcuts live behind ? and in Settings, not in the sidebar.
+    expect(desk).not.toContain("lucide-keyboard");
     expect(desk).toContain("lucide-settings");
     expect(desk).not.toContain('viewBox="0 0 20 20"');
     expect(desk).not.toContain('viewBox="0 0 256 256"');

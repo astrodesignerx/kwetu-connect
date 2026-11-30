@@ -5,14 +5,7 @@ import { flushSync } from "react-dom";
 import { canAnimate } from "./motion";
 import MailIcon, { type MailIconName } from "./MailIcon";
 
-const choices = [
-  ["light", "Light"],
-  ["dark", "Dark"],
-  ["graphite", "Graphite"],
-  ["system", "System"],
-] as const;
-
-type Preference = typeof choices[number][0];
+type Preference = "light" | "dark" | "graphite" | "system";
 type SharedPreference = Exclude<Preference, "graphite">;
 const mediaQuery = "(prefers-color-scheme: dark)";
 const sharedKey = "kca-theme";
@@ -101,18 +94,6 @@ function reveal(event: MouseEvent<HTMLButtonElement>, apply: () => void) {
 }
 
 const icons: Record<Preference, MailIconName> = { light: "sun", dark: "moon", graphite: "graphite", system: "system" };
-
-/** The appearance choices, shown inside the staff account menu. */
-export default function MailTheme() {
-  const appearance = useContext(Appearance);
-  if (!appearance) return null;
-  return <div className="theme-options" role="group" aria-label="Appearance">
-    <p className="menu-label">Appearance</p>
-    {choices.map(([value, label]) => <button key={value} type="button" aria-pressed={appearance.preference === value} disabled={!appearance.ready} onClick={(event) => appearance.preference !== value && reveal(event, () => appearance.change(value))}>
-      <MailIcon name={icons[value]} size="sm" />{label}{appearance.preference === value && <MailIcon name="check" size="xs" className="theme-check" />}
-    </button>)}
-  </div>;
-}
 
 const MODE_META: [Preference, string, string, string, string, string][] = [
   ["light", "Light", "Warm paper, for daylight", "#1A140C", "#FAF6EE", "#FFFFFF"],
