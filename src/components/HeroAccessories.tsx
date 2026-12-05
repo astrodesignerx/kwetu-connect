@@ -1,19 +1,20 @@
 import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
 import { Star } from "@phosphor-icons/react/ssr";
+import { ctaLabel } from "@/lib/public-booking";
 
 const marqueeItems = [
   { type: "text", content: "Local Focus" },
   { type: "icon", content: "★" },
   { type: "text", content: "Global Reach" },
   { type: "icon", content: "★" },
-  { type: "text", content: "Book plays" },
+  { type: "text", content: ctaLabel },
   { type: "icon", content: "★" },
   { type: "text", content: "Local Focus" },
   { type: "icon", content: "★" },
   { type: "text", content: "Global Reach" },
   { type: "icon", content: "★" },
-  { type: "text", content: "Book plays" },
+  { type: "text", content: ctaLabel },
   { type: "icon", content: "★" },
 ];
 

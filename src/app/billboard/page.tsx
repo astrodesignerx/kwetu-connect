@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/ssr";
 import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
+import { ctaHref, ctaLabel } from "@/lib/public-booking";
 
 export const metadata: Metadata = {
   title: "Our Billboard | Kisumu Ndogo Road, Eldoret",
@@ -189,10 +190,10 @@ export default function BillboardPage() {
             </AnimatedItem>
             <AnimatedItem delay={2}>
               <Link
-                href="/book"
+                href={ctaHref()}
                 className="group btn-sweep inline-flex items-center justify-center px-6 py-3 rounded-full bg-brand-500 text-black font-semibold text-sm tracking-wide transition-all duration-200 no-underline"
               >
-                Book plays
+                {ctaLabel}
                 <ArrowRight size={16} className="ml-1.5 group-hover:translate-x-0.5 transition-transform duration-200" />
               </Link>
             </AnimatedItem>

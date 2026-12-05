@@ -11,6 +11,7 @@ import HowItWorks from "@/components/HowItWorks";
 import RecentCampaigns from "@/components/RecentCampaigns";
 import WhoWeWorkWith from "@/components/WhoWeWorkWith";
 import { getLenis } from "@/components/SmoothScroll";
+import { ctaHref, ctaLabel } from "@/lib/public-booking";
 
 export default function HomePage() {
   // The Ken Burns layers are CSS backgrounds (the glitch pseudo-elements
@@ -117,10 +118,10 @@ export default function HomePage() {
             <AnimatedItem delay={4}>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
-                  href="/book"
+                  href={ctaHref()}
                    className="group btn-sweep inline-flex items-center justify-center px-6 py-3 rounded-full bg-brand-500 text-black font-semibold text-sm tracking-wide transition-all duration-200 no-underline"
                 >
-                  Book plays
+                  {ctaLabel}
                   <ArrowRight size={14} className="ml-1.5 group-hover:translate-x-0.5 transition-transform duration-200" />
                 </Link>
                 <Link

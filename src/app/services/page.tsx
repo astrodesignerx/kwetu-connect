@@ -6,6 +6,7 @@ import AnimatedItem from "@/components/AnimatedItem";
 import SpotlightHover from "@/components/SpotlightHover";
 import { DEFAULT_SETTINGS, quote } from "@/lib/booking";
 import type { BookingRequest } from "@/lib/booking";
+import { ctaHref, ctaLabel } from "@/lib/public-booking";
 
 export const metadata: Metadata = {
   title: "Prices and Services | LED Billboard Advertising in Eldoret",
@@ -283,14 +284,14 @@ export default function ServicesPage() {
                       </span>
                     </div>
                     <Link
-                      href={bookingHref(example)}
+                      href={ctaHref(bookingHref(example))}
                       className={`group inline-flex items-center justify-center w-full px-6 py-3 rounded-full font-semibold text-sm tracking-wide transition-all duration-200 active:scale-[0.97] no-underline mt-2 ${
                         isFeatured
                           ? "btn-sweep bg-black text-white"
                           : "btn-sweep bg-white text-black hover:bg-brand-500 hover:text-black"
                       }`}
                     >
-                      Book plays
+                      {ctaLabel}
                       <ArrowRight size={14} className="ml-1.5 group-hover:translate-x-0.5 transition-transform duration-200" />
                     </Link>
                   </div>
