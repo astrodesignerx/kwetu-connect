@@ -1124,7 +1124,7 @@ to { transform: scaleX(0); }
   .mail-app .dock-top .dock-from { flex-basis:100%; order:3; justify-content:flex-start; padding:2px 2px 0; }
   .mail-app .dock-top .dock-win-actions { margin-left:auto; }
   .mail-app .dock-top .dock-win-actions .btn.icon { min-width:34px; min-height:34px; width:34px; height:34px; }
-  .mail-app .mg-mail-compose:not(.compose-pop) { max-height:65%; position:relative; }
+  .mail-app .dock-wrap .mg-mail-compose { max-height:none; position:relative; }
   .mail-app .dock textarea { min-height:100px; }
   .mail-app .dock-foot .meter { flex:1; font-size:11px; }
   .mail-app .dock-foot .saved { font-size:11px; }
@@ -2265,6 +2265,47 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
 }
 .mail-app .compose-tab-close:hover { background: var(--side-2); color: #fff; }
 @keyframes mail-pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+.mail-app .compose-pop > .mg-mail-compose {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mail-app .compose-pop > .mg-mail-compose > :not(textarea):not(.compose-brand-wrap):not(.compose-files) { flex-shrink: 0; }
+.mail-app .compose-pop > .mg-mail-compose > textarea {
+  flex: 1 1 120px;
+  min-height: 120px;
+  overflow: auto;
+}
+.mail-app .compose-pop .compose-brand-wrap { flex: 0 1 auto; max-height: 220px; overflow-y: auto; }
+.mail-app .compose-pop .compose-files { flex: 0 1 auto; max-height: 96px; overflow-y: auto; }
+.mail-app .compose-pop > .mg-mail-compose > .dock-foot { margin-top: auto; flex: none; }
+.mail-app .compose-pop > .compose-sheet .dock-top { border-bottom: 0; padding: 12px 12px 10px 20px; }
+.mail-app .compose-pop > .compose-sheet .dock-win-actions { margin-left: auto; }
+.mail-app .compose-pop > .compose-sheet .fmt-bar { border-top: 1px solid var(--line); }
+.mail-app .compose-pop > .compose-sheet textarea { padding: 10px 22px 14px; }
+
+.mail-app .dock-wrap-inline { max-height: min(440px, 56dvh); overflow-y: auto; }
+.mail-app .dock-wrap-inline .dock.mg-mail-compose {
+  max-height: none;
+  margin: 0 auto;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgb(251 176 64 / .12), var(--shadow-card);
+  overflow: hidden;
+}
+.mail-app .dock-wrap-inline .mg-mail-compose .dock-top { align-items: center; padding: 8px 10px 8px 14px; gap: 8px; border-bottom: 1px solid var(--line); }
+.mail-app .dock-wrap-inline .dock-top .dock-from { flex: 0 1 auto; margin-left: auto; }
+.mail-app .dock-wrap-inline .mg-mail-compose textarea { min-height: 92px; max-height: 220px; padding: 8px 16px 10px; }
+.mail-app .dock-wrap-inline .compose-brand-wrap { max-height: 180px; overflow-y: auto; }
+.mail-app .dock-wrap-inline .dock-foot { padding: 8px 14px 10px; }
 
 /* ===== Booking Desk: Advert tagging bar & searchable booking menu ===== */
 .mail-app .bk-tag-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--muted); }

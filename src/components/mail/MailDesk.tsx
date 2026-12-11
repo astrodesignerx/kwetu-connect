@@ -15,7 +15,7 @@ import { matchIndex, bookingHref, clientsFrom, conversationKey, metaFor, partyOf
 import { parseTemplateCard } from "@/lib/mail/template-card";
 import { messageIdentity } from "@/lib/mail/status";
 import ConnectMailbox from "./ConnectMailbox";
-import MailCompose, {type ComposeWindowMode, type Draft, type MailComposeHandle} from "./MailCompose";
+import MailCompose, {type ComposeSnapshot, type ComposeWindowMode, type Draft, type MailComposeHandle} from "./MailCompose";
 import MailList, {listGroups, rowKey} from "./MailList";
 import MailReader, {type ReplyKind} from "./MailReader";
 import MailSettings from "./MailSettings";
@@ -52,7 +52,7 @@ type Move=typeof MOVES[number];
 type Picked={accountId:string;row:MessageRow};
 type MailScope={accountId:string;view:View;folder:string;search:string;filter:string};
 type MailPage={scope:MailScope;items:ConversationRow[];total:number;error:string|null};
-type ComposeSession={key:string;accountId:string;fromEmail:string;draft:Draft;threadKey?:string;modes?:Partial<Record<ReplyKind,Draft>>;mode:ComposeWindowMode;tabTitle:string;tabStatus:string;signature?:string};
+type ComposeSession={key:string;accountId:string;fromEmail:string;draft:Draft;snapshot?:ComposeSnapshot;threadKey?:string;modes?:Partial<Record<ReplyKind,Draft>>;mode:ComposeWindowMode;offset:{x:number;y:number};tabTitle:string;tabStatus:string;signature?:string};
 type Toast={id:number;text:string;accessible?:string;undo?:()=>void|Promise<void>};
 const newestFirst=(a:MessageRow,b:MessageRow)=>(b.date??"").localeCompare(a.date??"");
 const WEEK=7*86_400_000;
@@ -141,41 +141,82 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
     toastTimer.current=setTimeout(()=>setToast((old)=>old?.id===id?null:old),UNDO_MS);
   }
   async function undo() {const action=toast?.undo;if(!action)return;if(toastTimer.current)clearTimeout(toastTimer.current);setToast(null);try{await action();pageCache.current.clear();notify("Undone");setTick((n)=>n+1);}catch(e){notify(e instanceof Error?e.message:"Undo failed. The message has been left where it is.");}}
-  useEffect(()=>{if(!sessions.length&&afterCloseAll.current){const fn=afterCloseAll.current;afterCloseAll.current=null;fn();}},[sessions.length]);
-  const activeSession=sessions.find((s)=>s.mode!=="minimized")??null;
+  useEffect(()=>{if(!sessions.length&&afterCloseAll.current){const fn=afterCloseAll.current;afterCloseAll.current=null;fn();}const live=new Set(sessions.map((s)=>s.key));for(const key of composeRefs.current.keys()){if(!live.has(key))composeRefs.current.delete(key);}},[sessions]);
+  const activeSession=sessions.find((s)=>s.mode==="floating"||s.mode==="expanded")??sessions.find((s)=>s.mode==="inline")??null;
   const minimizedSessions=sessions.filter((s)=>s.mode==="minimized");
-  function openSession(next:Omit<ComposeSession,"mode"|"tabTitle"|"tabStatus">,insertText=""){
+  function applySessionSnap(s:ComposeSession,snap?:ComposeSnapshot):ComposeSession{
+    if(!snap)return s;
+    return {...s,snapshot:snap,draft:{...s.draft,...snap.data},tabTitle:snap.data.subject.trim()||snap.data.title,tabStatus:snap.notice};
+  }
+  function minimizeOther(s:ComposeSession):ComposeSession|null{
+    if(s.mode==="minimized")return s;
+    if(s.mode==="inline"){
+      const h=composeRefs.current.get(s.key);
+      if(!h||h.pristine())return null;
+      return {...applySessionSnap(s,h.snapshot()),mode:"minimized",offset:{x:0,y:0}};
+    }
+    return {...s,mode:"minimized",offset:{x:0,y:0}};
+  }
+  function parkInlineSessions(exceptThreadKey?:string|null){
+    setSessions((prev)=>{
+      if(!prev.some((s)=>s.mode==="inline"&&s.threadKey!==exceptThreadKey))return prev;
+      return prev.flatMap((s)=>{
+        if(s.mode!=="inline"||s.threadKey===exceptThreadKey)return [s];
+        const next=minimizeOther(s);
+        return next?[next]:[];
+      });
+    });
+  }
+  function openSession(next:Omit<ComposeSession,"mode"|"offset"|"tabTitle"|"tabStatus">,insertText="",initialMode:ComposeWindowMode="floating"){
     const existing=sessions.find((s)=>(next.draft.saved?.id&&s.draft.saved?.id===next.draft.saved.id)||(next.threadKey&&s.threadKey===next.threadKey&&(next.draft.title==="Forward")===(s.draft.title==="Forward")));
     if(existing){
-      setSessions((prev)=>prev.map((s)=>s.key===existing.key?{...s,mode:"floating"}:s.mode==="minimized"?s:{...s,mode:"minimized"}));
+      const targetMode:ComposeWindowMode=existing.mode==="inline"?"inline":"floating";
+      setSessions((prev)=>prev.flatMap((s)=>{
+        if(s.key===existing.key)return [{...s,mode:targetMode,offset:targetMode==="inline"?s.offset:{x:0,y:0}}];
+        if(targetMode==="inline"){if(s.mode==="inline"){const parked=minimizeOther(s);return parked?[parked]:[];}return [s];}
+        const parked=minimizeOther(s);return parked?[parked]:[];
+      }));
       if(insertText)composeRefs.current.get(existing.key)?.insert(insertText);
       else requestAnimationFrame(()=>composeRefs.current.get(existing.key)?.focus());
       return;
     }
-    setSessions((prev)=>[...prev.map((s)=>s.mode==="minimized"?s:{...s,mode:"minimized" as const}),{...next,mode:"floating",tabTitle:next.draft.subject.trim()||next.draft.title,tabStatus:next.draft.saved?"Draft saved":""}]);
+    const created:ComposeSession={...next,mode:initialMode,offset:{x:0,y:0},tabTitle:next.draft.subject.trim()||next.draft.title,tabStatus:next.draft.saved?"Draft saved":""};
+    setSessions((prev)=>[...prev.flatMap((s)=>{const parked=minimizeOther(s);return parked?[parked]:[];}),created]);
   }
-  function closeSession(key:string){setSessions((prev)=>prev.filter((s)=>s.key!==key));setDraftsTick((n)=>n+1);}
-  function minimizeSession(key:string){setSessions((prev)=>prev.map((s)=>s.key===key?{...s,mode:"minimized"}:s));}
-  function restoreSession(key:string){
-    setSessions((prev)=>prev.map((s)=>s.key===key?{...s,mode:"floating"}:s.mode==="minimized"?s:{...s,mode:"minimized"}));
+  function popOutSession(key:string,snap?:ComposeSnapshot){
+    setSessions((prev)=>prev.flatMap((s)=>{
+      if(s.key===key)return [{...applySessionSnap(s,snap),mode:"floating" as const,offset:{x:0,y:0}}];
+      const parked=minimizeOther(s);return parked?[parked]:[];
+    }));
     requestAnimationFrame(()=>composeRefs.current.get(key)?.focus());
   }
-  function toggleExpandSession(key:string){setSessions((prev)=>prev.map((s)=>s.key===key?{...s,mode:s.mode==="expanded"?"floating":"expanded"}:s));}
+  function closeSession(key:string){composeRefs.current.delete(key);setSessions((prev)=>prev.filter((s)=>s.key!==key));setDraftsTick((n)=>n+1);}
+  function moveSession(key:string,offset:{x:number;y:number}){setSessions((prev)=>prev.map((s)=>s.key===key?{...s,offset}:s));}
+  function minimizeSession(key:string,snap?:ComposeSnapshot){setSessions((prev)=>prev.map((s)=>s.key===key?{...applySessionSnap(s,snap),mode:"minimized" as const,offset:{x:0,y:0}}:s));}
+  function restoreSession(key:string){
+    setSessions((prev)=>prev.flatMap((s)=>{
+      if(s.key===key)return [{...s,mode:"floating" as const,offset:{x:0,y:0}}];
+      if(s.mode==="inline")return [s];
+      return [{...s,mode:"minimized" as const,offset:{x:0,y:0}}];
+    }));
+    requestAnimationFrame(()=>composeRefs.current.get(key)?.focus());
+  }
+  function toggleExpandSession(key:string){setSessions((prev)=>prev.map((s)=>s.key===key?{...s,offset:{x:0,y:0},mode:s.mode==="expanded"?"floating":"expanded"}:s));}
   function updateSessionSummary(key:string,summary:{title:string;status:string}){
     setSessions((prev)=>prev.map((s)=>s.key===key&&(s.tabTitle!==summary.title||s.tabStatus!==summary.status)?{...s,tabTitle:summary.title,tabStatus:summary.status}:s));
   }
   function closeAllDrafts(fn:()=>void){if(!sessions.length){fn();return;}afterCloseAll.current=fn;for(const s of sessions)composeRefs.current.get(s.key)?.close();}
   /** Closing the reader is a step back when the list it was opened from is the previous step, so Back and the close button agree. */
-  function closeReader(){if(backTo({open:null}))return;withMotion("mail-close",()=>{setPicked(null);setPendingOpen(null);openSequence.current++;});}
-  function navigate(next:View,nextFilter="all"){setDrawerOpen(false);withMotion("mail-view",()=>{openSequence.current++;setPicked(null);setPendingOpen(null);setView(next);setFilter(nextFilter);setSearch("");setSelectedKeys([]);});}
+  function closeReader(){parkInlineSessions();if(backTo({open:null}))return;withMotion("mail-close",()=>{setPicked(null);setPendingOpen(null);openSequence.current++;});}
+  function navigate(next:View,nextFilter="all"){parkInlineSessions();setDrawerOpen(false);withMotion("mail-view",()=>{openSequence.current++;setPicked(null);setPendingOpen(null);setView(next);setFilter(nextFilter);setSearch("");setSelectedKeys([]);});}
   function selectMailbox(id:string) {
     if (id === accountId) return;
     seededWorkspace.current=""; seededDrafts.current=""; booted.current=null;
     setAccountId(id); setBoxes([]); setSelectedKeys([]); setSaved([]); setDraftsState({loading:true,error:null}); setWorkspace(null); setWorkspaceError(""); setSyncError("");
     setUnread(accounts.find((a)=>a.id===id)?.last_unread_count ?? 0); setChecking(true);
   }
-  function changeAccount(id:string){setDrawerOpen(false);withMotion("mail-view",()=>{openSequence.current++;setPicked(null);setPendingOpen(null);selectMailbox(id);setView("Inbox");setSearch("");setFilter("all");setSelectedKeys([]);});}
-  function updatedAccounts(rows:AccountView[]){pageCache.current.clear();setAccounts(rows);if(!rows.some((a)=>a.id===accountId)){openSequence.current++;historyMode.current="replace";selectMailbox(rows[0]?.id??"");setPicked(null);setPendingOpen(null);}setTick((n)=>n+1);}
+  function changeAccount(id:string){parkInlineSessions();setDrawerOpen(false);withMotion("mail-view",()=>{openSequence.current++;setPicked(null);setPendingOpen(null);selectMailbox(id);setView("Inbox");setSearch("");setFilter("all");setSelectedKeys([]);});}
+  function updatedAccounts(rows:AccountView[]){pageCache.current.clear();setAccounts(rows);if(!rows.some((a)=>a.id===accountId)){parkInlineSessions();openSequence.current++;historyMode.current="replace";selectMailbox(rows[0]?.id??"");setPicked(null);setPendingOpen(null);}setTick((n)=>n+1);}
 
   /* Loading */
   useEffect(()=>{
@@ -345,6 +386,10 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   const heroShown=!!(match.booking&&workspace?.directory);
   const latest=selected?thread.messages.at(-1):undefined,done=!!latest&&selectedMeta?.done_message_id===messageIdentity(latest);
   const noReply=!!selected&&quietRows.some((r)=>sameConversation(r,selected));
+  const activeThreadKey=latest?(picked?.accountId??accountId)+":"+conversationKey(latest.subject,partyOf(latest,accountEmail(picked?.accountId??accountId))):picked?(picked.accountId+":"+conversationKey(picked.row.subject,partyOf(picked.row,accountEmail(picked.accountId)))):null;
+  const inlineSession=activeThreadKey?sessions.find((s)=>s.mode==="inline"&&s.threadKey===activeThreadKey)??null:null;
+  const floatingForThread=activeThreadKey?sessions.find((s)=>s.threadKey===activeThreadKey&&s.mode!=="minimized"&&s.mode!=="inline")??null:null;
+  const threadHasVisibleComposer=Boolean(inlineSession||floatingForThread);
   const newEmailPrimary = !!account && !activeSession && !(selected && latest) && !(view === "Clients" && clientId);
   const rowContext = (row: MessageRow) => {
     const m = metaOf(row);
@@ -373,7 +418,8 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
     },READ_AHEAD_MS);
   }
   async function openRaw(row:MessageRow,replyNow=false,motion:MotionType="mail-open"){
-    const id=rowAccount(row),sequence=++openSequence.current,openScope=scope,key=threadId(id,row);
+    const id=rowAccount(row),sequence=++openSequence.current,openScope=scope,key=threadId(id,row),nextThreadKey=id+":"+conversationKey(row.subject,partyOf(row,accountEmail(id)));
+    parkInlineSessions(nextThreadKey);
     // A conversation read in the last two minutes, or read ahead, shows straight away instead of a blank reader.
     const cached=threads.current.get(key),fresh=!replyNow&&!!cached&&stillFresh(cached.at);
     const show=(state:{messages:ThreadMessage[];loading:boolean;error:string|null})=>{selectMailbox(id);if(nonMail||view==="Drafts")setView("Inbox");setPendingOpen(null);setPicked({accountId:id,row});setThread(state);};
@@ -417,16 +463,16 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   function reply(kind:ReplyKind,m:ThreadMessage,text="",id=picked?.accountId??accountId){
     const tKey=id+":"+conversationKey(m.subject,partyOf(m,accountEmail(id)));
     const existing=sessions.find((s)=>s.threadKey===tKey&&(kind==="forward")===(s.draft.title==="Forward"));
-    if(existing){openSession(existing,text);return;}
+    if(existing){openSession(existing,text,existing.mode==="inline"?"inline":"floating");return;}
     selectMailbox(id);
     const resume=savedReply(kind,m,id);
     const nextDraft:Draft=resume?{...resume.data,saved:resume,body:text?[resume.data.body.trimEnd(),text].filter(Boolean).join("\n\n"):resume.data.body}:{...draftFor(kind,m,id),body:text};
-    openSession({key:resume?.id??crypto.randomUUID(),accountId:id,fromEmail:accountEmail(id),draft:nextDraft,threadKey:tKey,modes:{reply:draftFor("reply",m,id),replyAll:draftFor("replyAll",m,id),forward:draftFor("forward",m,id)},signature:id===accountId?workspace?.signature:undefined});
+    openSession({key:resume?.id??crypto.randomUUID(),accountId:id,fromEmail:accountEmail(id),draft:nextDraft,threadKey:tKey,modes:{reply:draftFor("reply",m,id),replyAll:draftFor("replyAll",m,id),forward:draftFor("forward",m,id)},signature:id===accountId?workspace?.signature:undefined},"","inline");
   }
   function replyText(text:string){if(activeSession)composeRefs.current.get(activeSession.key)?.insert(text);else if(latest)reply("reply",latest,text);}
   function nextWaiting(row:MessageRow){const at=conversations.findIndex((r)=>sameConversation(r,row));return [...conversations.slice(at+1),...conversations.slice(0,Math.max(0,at))].find((r)=>!sameConversation(r,row)&&waits(r));}
   /** After archive, done or snooze: open the next waiting conversation in place, or go back to the list. Neither leaves a Back step to the conversation that has gone. */
-  function leave(row:MessageRow){const next=nextWaiting(row);if(next)void openRaw(next);else if(!backTo({open:null})){historyMode.current="replace";setPicked(null);openSequence.current++;}return next;}
+  function leave(row:MessageRow){const next=nextWaiting(row);if(next)void openRaw(next);else{parkInlineSessions();if(!backTo({open:null})){historyMode.current="replace";setPicked(null);openSequence.current++;}}return next;}
 
   /* Acting on conversations. The list changes at once; the mail server catches up, and a failure puts it back. */
   function patchRows(hit:(r:MessageRow)=>boolean,patch:Partial<MessageRow>,targetScope=scope){
@@ -527,7 +573,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
     const groups=new Map<string,{id:string;folder:string;rows:ConversationRow[]}>();
     for(const row of rows){const id=rowAccount(row),key=id+":"+row.mailbox;const g=groups.get(key)??{id,folder:row.mailbox,rows:[]};g.rows.push(row);groups.set(key,g);}
     if(action==="archive")setPage((old)=>sameScope(old?.scope,bulkScope)?{...old!,items:old!.items.filter((r)=>!rows.includes(r)),total:Math.max(0,old!.total-rows.length)}:old);else patchRows((r)=>rows.includes(r as ConversationRow),{seen:true},bulkScope);
-    if(selected&&chosen.some((c)=>sameConversation(c,selected))&&action==="archive"){setPicked(null);openSequence.current++;}
+    if(selected&&chosen.some((c)=>sameConversation(c,selected))&&action==="archive"){parkInlineSessions();setPicked(null);openSequence.current++;}
     setSelectedKeys([]);
     const receipts:MoveReceipt[]=[],failed:ConversationRow[]=[];
     try{
@@ -638,6 +684,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
       const keep=!!to.open&&!!openNow&&to.open.accountId===openNow.accountId&&to.open.mailbox===openNow.mailbox&&to.open.uid===openNow.uid;
       const moved=to.view!==view||to.accountId!==here.accountId;
       const motion:MotionType=moved?"mail-view":openNow&&!to.open?"mail-close":to.view==="Clients"&&to.clientId!==here.clientId?"mail-open":"mail-view";
+      if(!keep||moved||["Today","Clients","Templates","Mailboxes","Drafts"].includes(to.view))parkInlineSessions();
       historyMode.current=null;
       withMotion(motion,()=>{
         if(to.accountId!==accountId)selectMailbox(to.accountId);
@@ -655,7 +702,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
     const target=pendingOpen,key=`${target.accountId}:${target.mailbox}:${target.uid}`;
     if(restoring.current===key)return;
     const row=target.accountId===accountId?list.items.find((r)=>rowAccount(r)===target.accountId&&r.mailbox===target.mailbox&&r.uid===target.uid):undefined;
-    if(row){restoring.current=key;void openRaw(row);return;}
+    if(row){restoring.current=key;const sequence=openSequence.current;queueMicrotask(()=>{if(openSequence.current===sequence&&restoring.current===key)void openRaw(row);});return;}
     const listReady=nonMail||view==="Drafts"||!loading||(!checking&&!folder&&view!=="Assigned");
     if(!listReady)return;
     restoring.current=key;
@@ -702,7 +749,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   const railItem=(name:View,icon:MailIconName)=><button type="button" key={name} className="rail-item" aria-current={view===name?"page":undefined} title={iconOnly?(name==="Mailboxes"?"Settings":name):undefined} onClick={()=>navigate(name)}><MailIcon name={icon} size="sm"/><span className="lbl">{name==="Mailboxes"?"Settings":name}</span>{badgeFor(name)}</button>;
   const syncFailed=syncError||account?.last_error,checked=checkedAgo(account?.last_synced_at,new Date(clock));
   const filters=inbox?["all","unread","waiting","starred","snoozed"]:["Spam","Bin","Snoozed"].includes(view)?[]:["all","unread","starred"];
-  const resumable=latest?(savedReply("reply",latest,picked?.accountId)||sessions.some((s)=>s.threadKey===(picked?.accountId??accountId)+":"+conversationKey(latest.subject,partyOf(latest,accountEmail(picked?.accountId??accountId)))&&s.draft.title!=="Forward")):undefined;
+  const resumable=latest?(savedReply("reply",latest,picked?.accountId)||sessions.some((s)=>s.threadKey===activeThreadKey&&s.draft.title!=="Forward")):undefined;
   const icon=(name:View)=>RAIL.find(([n])=>n===name)![1];
   const signOutButton=<button type="button" className="signout-btn" disabled={signingOut} onClick={() => closeAllDrafts(() => startSignOut(signOutOfMail))}><MailIcon name="signout" size="sm"/>{signingOut ? "Signing out..." : "Sign out"}</button>;
   const accountMenu=(where:"side"|"top")=><details className={`menu-wrap staff-account staff-account-${where}`}>
@@ -815,12 +862,12 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
         remindAt={selectedMeta?.remind_at&&Date.parse(selectedMeta.remind_at)>clock?selectedMeta.remind_at:null} noReply={noReply} onRemind={workspace&&picked?.accountId===accountId&&rowParty(selected)?(days)=>void remind(selected,days):undefined}
         chips={<div className="chips">{match.client&&!heroShown&&<button type="button" className="chip" onClick={()=>{navigate("Clients");setClientId(match.client!.id);}}><MailIcon name="clients" size="xs"/><span className="chip-text">{match.client.advertiser.business}</span></button>}{match.booking&&!heroShown&&<a className="chip" href={bookingHref(match.booking)} aria-label={`Open booking ${match.booking.reference}`}><MailIcon name="calendar" size="xs"/><span className="chip-text">{selected.subject.toUpperCase().includes(match.booking.reference.toUpperCase()) ? "Open booking" : match.booking.reference}</span></a>}{!heroShown&&workspace?.directory?.bookings.length&&picked?.accountId===accountId&&<BookingTagMenu directory={workspace.directory} currentRef={null} manuallyTagged={selectedMeta?.booking_reference===""} onTag={(ref)=>void tagBooking(selected,ref)} triggerClass="chip tag-chip" triggerLabel="Tag advert"/>}{selectedMeta?.assigned_email&&<span className="chip"><MailIcon name="assigned" size="xs"/>{workspace?.people.find((p)=>p.email===selectedMeta.assigned_email)?.name??selectedMeta.assigned_email}</span>}</div>}
         hero={match.booking&&workspace?.directory?<BookingHero booking={match.booking} client={match.client} data={workspace.directory} today={workspace.today} onClient={(id)=>{navigate("Clients");setClientId(id);}} tagBar={picked?.accountId===accountId&&workspace.directory.bookings.length?<div className="bk-tag-bar"><span className="bk-tag-meta"><MailIcon name="tag" size="xs"/><span>{match.bookingBy==="manual"?"Tagged to this conversation":match.bookingBy==="reference"?"Matched by booking reference":"Auto-detected from advert context"}</span></span><BookingTagMenu directory={workspace.directory} currentRef={match.booking.reference} manuallyTagged={typeof selectedMeta?.booking_reference==="string"} onTag={(ref)=>void tagBooking(selected,ref)} triggerClass="btn line sm bk-tag-btn" triggerLabel="Change advert" align="right"/></div>:undefined}/>:null}>
-        {latest&&<div className="dock-wrap"><div className="dock"><button type="button" className="dock-closed" onClick={()=>reply("reply",latest)}><MailIcon name={resumable?"drafts":"reply"} size="sm"/><span>{resumable?"Continue your reply":"Reply"} to {senderName(latest.from[0]??{name:"",address:""})}...</span><small>from {account?.email}</small><kbd>R</kbd></button>{SHOW_QUICK_REPLIES&&!!workspace?.templates.length&&<div className="dock-pills">{workspace.templates.slice(0,4).map((t)=><button key={t.id} type="button" className="pillb" onClick={()=>reply("reply",latest,t.body)}>{t.name}</button>)}</div>}</div></div>}
+        {inlineSession?<div className="dock-wrap dock-wrap-inline"><MailCompose key={inlineSession.key} ref={(el)=>{if(el)composeRefs.current.set(inlineSession.key,el);}} accountId={inlineSession.accountId} from={inlineSession.fromEmail} draft={inlineSession.draft} resumeSnapshot={inlineSession.snapshot} signature={inlineSession.accountId===accountId?workspace?.signature:inlineSession.signature} templates={workspace?.templates} clients={clients} modes={inlineSession.modes} windowMode="inline" onPopOut={(snap)=>popOutSession(inlineSession.key,snap)} onMinimize={(snap)=>minimizeSession(inlineSession.key,snap)} onSummary={(summary)=>updateSessionSummary(inlineSession.key,summary)} onClose={()=>closeSession(inlineSession.key)} onHold={(cancel)=>notify("Sending in 5 seconds",cancel,"If this page closes before the hold ends, the saved message stays in Drafts unsent.")} onSent={()=>{threads.current.clear();pageCache.current.clear();closeSession(inlineSession.key);notify(demo?"Saved to sample Sent. No email was delivered.":"Sent");setTick((n)=>n+1);}}/></div>:latest&&!threadHasVisibleComposer?<div className="dock-wrap"><div className="dock"><button type="button" className="dock-closed" onClick={()=>reply("reply",latest)}><MailIcon name={resumable?"drafts":"reply"} size="sm"/><span>{resumable?"Continue your reply":"Reply"} to {senderName(latest.from[0]??{name:"",address:""})}...</span><small>from {account?.email}</small><kbd>R</kbd></button>{SHOW_QUICK_REPLIES&&!!workspace?.templates.length&&<div className="dock-pills">{workspace.templates.slice(0,4).map((t)=><button key={t.id} type="button" className="pillb" onClick={()=>reply("reply",latest,t.body)}>{t.name}</button>)}</div>}</div></div>:null}
       </MailReader></Motion>}</section>
       {showInspector&&<Inspector booking={false} match={match} workspace={workspace} accountId={picked!.accountId} subject={selected.subject} party={rowParty(selected)} manualRef={selectedMeta?.booking_reference} onTagBooking={picked?.accountId===accountId?(ref)=>void tagBooking(selected,ref):undefined} onClose={()=>setInspector(false)} onClient={(id)=>{navigate("Clients");setClientId(id);}} onReplyText={replyText} onUpdated={()=>setTick((n)=>n+1)} onNote={saveNote}/>}
       </>}
     </div></Motion>
-    {sessions.length>0&&<div className="compose-layer">{sessions.map((session)=>{const isMin=session.mode==="minimized";return <div key={session.key} hidden={isMin} aria-hidden={isMin||undefined} className={`compose-pop compose-win-${session.mode}${!isMin&&minimizedSessions.length?" has-tray":""}`}><MailCompose ref={(el)=>{if(el)composeRefs.current.set(session.key,el);else composeRefs.current.delete(session.key);}} accountId={session.accountId} from={session.fromEmail} draft={session.draft} signature={session.accountId===accountId?workspace?.signature:session.signature} templates={workspace?.templates} clients={clients} modes={session.modes} windowMode={session.mode} onMinimize={()=>minimizeSession(session.key)} onToggleExpand={()=>toggleExpandSession(session.key)} onSummary={(summary)=>updateSessionSummary(session.key,summary)} onAttention={()=>restoreSession(session.key)} onClose={()=>closeSession(session.key)} onHold={(cancel)=>notify("Sending in 5 seconds",cancel,"If this page closes before the hold ends, the saved message stays in Drafts unsent.")} onSent={()=>{threads.current.clear();pageCache.current.clear();closeSession(session.key);notify(demo?"Saved to sample Sent. No email was delivered.":"Sent");setTick((n)=>n+1);}}/></div>;})}</div>}
+    {sessions.some((s)=>s.mode!=="inline")&&<div className="compose-layer">{sessions.filter((s)=>s.mode!=="inline").map((session)=>{const isMin=session.mode==="minimized";const popStyle=session.mode==="floating"&&(session.offset.x||session.offset.y)?{transform:`translate(${session.offset.x}px, ${session.offset.y}px)`}:undefined;return <div key={session.key} hidden={isMin} aria-hidden={isMin||undefined} style={popStyle} className={`compose-pop compose-win-${session.mode}${!isMin&&minimizedSessions.length?" has-tray":""}`}><MailCompose ref={(el)=>{if(el)composeRefs.current.set(session.key,el);}} accountId={session.accountId} from={session.fromEmail} draft={session.draft} resumeSnapshot={session.snapshot} dragOffset={session.offset} onMove={(nextOffset)=>moveSession(session.key,nextOffset)} signature={session.accountId===accountId?workspace?.signature:session.signature} templates={workspace?.templates} clients={clients} modes={session.modes} windowMode={session.mode} onMinimize={(snap)=>minimizeSession(session.key,snap)} onToggleExpand={()=>toggleExpandSession(session.key)} onSummary={(summary)=>updateSessionSummary(session.key,summary)} onAttention={()=>restoreSession(session.key)} onClose={()=>closeSession(session.key)} onHold={(cancel)=>notify("Sending in 5 seconds",cancel,"If this page closes before the hold ends, the saved message stays in Drafts unsent.")} onSent={()=>{threads.current.clear();pageCache.current.clear();closeSession(session.key);notify(demo?"Saved to sample Sent. No email was delivered.":"Sent");setTick((n)=>n+1);}}/></div>;})}</div>}
     {minimizedSessions.length>0&&<div className="compose-tray" role="region" aria-label="Minimised drafts">{minimizedSessions.map((session)=><div key={session.key} className="compose-tab"><button type="button" className="compose-tab-open" onClick={()=>restoreSession(session.key)}><MailIcon name={session.draft.title==="Forward"?"forward":session.modes?"reply":"compose"} size="xs"/><span className="compose-tab-text"><b>{session.tabTitle||session.draft.title}</b>{session.tabStatus&&<small>{session.tabStatus}</small>}</span></button><button type="button" className="compose-tab-close" aria-label={`Save and close ${session.tabTitle||session.draft.title}`} onClick={()=>composeRefs.current.get(session.key)?.close()}><MailIcon name="x" size="xs"/></button></div>)}</div>}
     {palette&&<SearchPalette onConversation={open} onSearchMail={(text)=>{openSequence.current++;setPicked(null);setSelectedKeys([]);if(!["Inbox","Sent","Archive","Starred","Spam","Bin"].includes(view))setView("Inbox");setSearch(text.slice(0,200));}} items={paletteItems} errors={[...(waiting?.ok?waiting.data.errors:waiting?[waiting.error]:[]),...(list.error?[list.error]:[])]} onClose={()=>setPalette(false)}/>}{help&&<ShortcutsSheet onClose={()=>setHelp(false)}/>}{confirmDialog}
     {toast&&<div className="toast" role="status" key={toast.id}><span>{toast.text}</span>{toast.accessible&&<span className="sr">{toast.accessible}</span>}{toast.undo&&<button type="button" onClick={()=>void undo()}>Undo <kbd>Z</kbd></button>}<i className="bar" style={{animation:`mail-drain ${UNDO_MS}ms linear forwards`}}/></div>}{demo&&<span className="sample-label">Sample data. No email is delivered.</span>}

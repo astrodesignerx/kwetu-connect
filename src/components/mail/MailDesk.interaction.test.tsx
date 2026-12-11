@@ -161,7 +161,7 @@ it("hides quick-reply chips while keeping Templates in the sidebar", async () =>
   expect(host.querySelector(".qr-row")).toBeNull();
 });
 
-it("keeps multiple minimised pop-out drafts across thread switches and restores each independently", async () => {
+it("opens thread replies inline first, preserves typed edits on pop-out, and restores multiple minimised tabs", async () => {
   const first = message("First screen quote", 1), second = message("Second screen quote", 2);
   vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[first, second], total:2}});
   vi.mocked(mailThread).mockImplementation(async (_id, _box, uid) => {
@@ -174,18 +174,34 @@ it("keeps multiple minimised pop-out drafts across thread switches and restores 
   vi.mocked(mailSaveDraft).mockImplementation(async (id, mailbox_id, version, data) => ({
     ok:true, data:{id, owner_email:"one@example.test", mailbox_id, data, row_version:version+1, created_at:"2026-11-30T08:00:00.000Z", updated_at:"2026-11-30T08:00:00.000Z", send_state:"draft", send_hash:null},
   }));
+  const setBody = (el: HTMLTextAreaElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
   await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[0].click());
   await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
-  expect(host.querySelector(".compose-pop.compose-win-floating")).not.toBeNull();
-  await act(async ()=>host.querySelector<HTMLButtonElement>('.compose-pop button[aria-label="Minimise"]')!.click());
+  expect(host.querySelector(".dock-wrap-inline .compose-reply-inline")).not.toBeNull();
+  expect(host.querySelector(".compose-pop.compose-win-floating")).toBeNull();
+  expect(host.querySelector(".dock-closed")).toBeNull();
+
+  await act(async ()=>setBody(host.querySelector<HTMLTextAreaElement>('.dock-wrap-inline textarea[name="body"]')!, "Checking slot availability"));
+  await act(async ()=>host.querySelector<HTMLButtonElement>('.dock-wrap-inline button[aria-label="Pop out"]')!.click());
+  const popped = host.querySelector<HTMLElement>(".compose-pop.compose-win-floating");
+  expect(popped).not.toBeNull();
+  expect(host.querySelector(".dock-wrap-inline")).toBeNull();
+  expect(host.querySelector(".dock-closed")).toBeNull();
+  expect(popped!.querySelector<HTMLTextAreaElement>('textarea[name="body"]')?.value).toBe("Checking slot availability");
+
+  await act(async ()=>popped!.querySelector<HTMLButtonElement>('button[aria-label="Minimise"]')!.click());
   expect(host.querySelectorAll(".compose-tray .compose-tab")).toHaveLength(1);
   expect(host.querySelector(".compose-pop")?.hasAttribute("hidden")).toBe(true);
+  expect(host.querySelector(".dock-closed")?.textContent).toContain("Continue your reply");
 
   await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[1].click());
   await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
-  const visiblePop = Array.from(host.querySelectorAll<HTMLElement>(".compose-pop")).find((el)=>!el.hasAttribute("hidden"))!;
-  await act(async ()=>visiblePop.querySelector<HTMLButtonElement>('button[aria-label="Minimise"]')!.click());
+  expect(host.querySelector(".dock-wrap-inline .compose-reply-inline")).not.toBeNull();
+  await act(async ()=>host.querySelector<HTMLButtonElement>('.dock-wrap-inline button[aria-label="Minimise"]')!.click());
   const tabs = host.querySelectorAll<HTMLButtonElement>(".compose-tray .compose-tab-open");
   expect(tabs).toHaveLength(2);
   expect(tabs[0].textContent).toContain("First screen quote");
@@ -195,6 +211,7 @@ it("keeps multiple minimised pop-out drafts across thread switches and restores 
   expect(host.querySelectorAll(".compose-tray .compose-tab")).toHaveLength(1);
   const restored = Array.from(host.querySelectorAll<HTMLElement>(".compose-pop")).find((el)=>!el.hasAttribute("hidden"))!;
   expect(restored.querySelector<HTMLInputElement>('input[name="subject"]')?.value).toContain("First screen quote");
+  expect(restored.querySelector<HTMLTextAreaElement>('textarea[name="body"]')?.value).toBe("Checking slot availability");
 });
 
 it("hides unrelated bookings automatically and lets staff tag or remove an advert by hand", async () => {
@@ -232,4 +249,42 @@ it("hides unrelated bookings automatically and lets staff tag or remove an adver
   await act(async ()=>removeBtn.click());
   expect(mailTagBooking).toHaveBeenLastCalledWith("one", "Verification code: 482910", "noreply@novacloud.test", "");
   expect(host.querySelector(".bk-hero")).toBeNull();
+});
+
+it("drops untouched inline replies and auto-parks edited inline replies when switching threads", async () => {
+  const first = message("First thread", 1), second = message("Second thread", 2);
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[first, second], total:2}});
+  vi.mocked(mailThread).mockImplementation(async (_id, _box, uid) => {
+    const row = uid === 1 ? first : second;
+    return {ok:true, data:[{
+      ...row, from:[{name:"Ada", address:"ada@example.test"}], to:[{name:"One", address:"one@example.test"}],
+      cc:[], references:[], inReplyTo:null, attachments:[], html:null, text:"Hello",
+    }]};
+  });
+  const setBody = (el: HTMLTextAreaElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[0].click());
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
+  expect(host.querySelector(".dock-wrap-inline")).not.toBeNull();
+
+  // Untouched inline reply is dropped on switching threads.
+  await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[1].click());
+  expect(host.querySelector(".dock-wrap-inline")).toBeNull();
+  expect(host.querySelector(".compose-tray")).toBeNull();
+
+  // Edited inline reply auto-parks into the tray when switching away.
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
+  await act(async ()=>setBody(host.querySelector<HTMLTextAreaElement>('.dock-wrap-inline textarea[name="body"]')!, "Draft reply body"));
+  await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[0].click());
+  expect(host.querySelector(".dock-wrap-inline")).toBeNull();
+  const parked = host.querySelectorAll<HTMLButtonElement>(".compose-tray .compose-tab-open");
+  expect(parked).toHaveLength(1);
+  expect(parked[0].textContent).toContain("Second thread");
+
+  await act(async ()=>parked[0].click());
+  const popped = host.querySelector<HTMLElement>(".compose-pop.compose-win-floating");
+  expect(popped?.querySelector<HTMLTextAreaElement>('textarea[name="body"]')?.value).toBe("Draft reply body");
 });
