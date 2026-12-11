@@ -5,9 +5,9 @@ import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
 
 export const metadata: Metadata = {
-  title: "About Us | LED Advertising in Eldoret",
+  title: "About Us | DOOH Advertising in Eldoret",
   description:
-    "Kwetu Connect Advertising connects businesses and communities through high-impact LED billboard advertising in Eldoret and the North Rift region.",
+    "Kwetu Connect Advertising is an independent Digital Out-of-Home (DOOH) media owner connecting brands and agencies to Eldoret and the North Rift region.",
   alternates: { canonical: "/about" },
 };
 
@@ -56,9 +56,9 @@ export default function AboutPage() {
                     </div>
                   </div>
                   <p className="text-lg md:text-xl text-gray-700 leading-normal font-display">
-                    To connect businesses and communities through bold,
-                    high-impact LED advertising in strategic locations across
-                    Eldoret and beyond.
+                    To connect businesses, agencies, and communities through
+                    bold, high-impact Digital Out-of-Home (DOOH) advertising in
+                    strategic locations across Eldoret and beyond.
                   </p>
                 </div>
               </div>
@@ -111,8 +111,8 @@ export default function AboutPage() {
               },
               {
                 num: "03",
-                title: "High-Impact LED Technology",
-                body: "Bright, dynamic, and impossible to miss. Our LED screen cuts through the noise 24/7, rain or shine.",
+                title: "High-Impact DOOH Technology",
+                body: "Bright, dynamic, and impossible to miss. Our DOOH screen cuts through the noise day and night, rain or shine.",
               },
               {
                 num: "04",

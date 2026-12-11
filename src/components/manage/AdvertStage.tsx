@@ -8,7 +8,7 @@ import { SCREEN } from "@/lib/advert-checks";
 
 export type Measurement = { width: number; height: number; duration: number | null };
 type View = "full" | "pixels" | "safe" | "road";
-const VIEWS: [View, string][] = [["full", "Full size"], ["pixels", "LED pixels"], ["safe", "Safe area"], ["road", "From the road"]];
+const VIEWS: [View, string][] = [["full", "Full size"], ["pixels", "DOOH pixels"], ["safe", "Safe area"], ["road", "From the road"]];
 // The advert is laid out 1200 x 675 and scaled to the stage. The road-view corners match the daytime photo at its original 1200px width, with the 16:9 crop starting at y = 90.
 const FRAME = { w: 1200, h: 675 };
 const ROAD = quadMatrix(FRAME.w, FRAME.h, [[400, 14], [795, 102], [816, 380], [385, 330]]).css;

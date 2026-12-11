@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookedHours, earliestStartDate, type BookingRequest } from "./hours";
-import { quote } from "./quote";
+import { quote, totalWithVat, vatFor } from "./quote";
 import { DEFAULT_SETTINGS, type BookingSettings } from "./settings";
 
 const smallShop: BookingRequest = {
@@ -101,9 +101,9 @@ describe("quote", () => {
     if (!result.ok) return;
     expect(result.hoursBooked).toBe(32);
     expect(result.plays).toBe(320);
-    expect(result.fullPriceKes).toBe(3200);
+    expect(result.fullPriceKes).toBe(6400);
     expect(result.discountPercent).toBe(0);
-    expect(result.priceKes).toBe(3200);
+    expect(result.priceKes).toBe(6400);
     expect(result.belowMinimum).toBe(false);
   });
 
@@ -112,9 +112,9 @@ describe("quote", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plays).toBe(1080);
-    expect(result.fullPriceKes).toBe(16200);
+    expect(result.fullPriceKes).toBe(32400);
     expect(result.discountPercent).toBe(10);
-    expect(result.priceKes).toBe(14580);
+    expect(result.priceKes).toBe(29160);
   });
 
   it("prices the large organisation example", () => {
@@ -123,8 +123,42 @@ describe("quote", () => {
     if (!result.ok) return;
     expect(result.plays).toBe(14160);
     expect(result.discountPercent).toBe(30);
-    expect(result.priceKes).toBe(148680);
+    expect(result.priceKes).toBe(297360);
     expect(result.nextStep).toBeNull();
+  });
+
+  it("prices a 30-day heavy campaign at 30 plays per hour with 16% VAT helpers", () => {
+    const eighteenHours: BookingSettings = {
+      ...DEFAULT_SETTINGS,
+      screenHours: {
+        0: { open: 6, close: 24 },
+        1: { open: 6, close: 24 },
+        2: { open: 6, close: 24 },
+        3: { open: 6, close: 24 },
+        4: { open: 6, close: 24 },
+        5: { open: 6, close: 24 },
+        6: { open: 6, close: 24 },
+      },
+    };
+    const result = quote(
+      {
+        lengthSeconds: 10,
+        howOften: 30,
+        days: [0, 1, 2, 3, 4, 5, 6],
+        blocks: ["morning", "midday", "afternoon", "evening", "late"],
+        startDate: "2026-11-01",
+        endDate: "2026-11-30",
+      },
+      eighteenHours
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plays).toBe(16200);
+    expect(result.fullPriceKes).toBe(324000);
+    expect(result.discountPercent).toBe(30);
+    expect(result.priceKes).toBe(226800);
+    expect(vatFor(result.priceKes)).toBe(36288);
+    expect(totalWithVat(result.priceKes)).toBe(263088);
   });
 
   it.each([
@@ -149,7 +183,7 @@ describe("quote", () => {
     const plays = 1001;
     const result = quote(
       oneHourRequest(plays),
-      settingsWithHowOften(plays)
+      { ...settingsWithHowOften(plays), kesPerSecond: 1 }
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -158,14 +192,14 @@ describe("quote", () => {
   });
 
   it("marks an order below the minimum", () => {
-    const plays = 299;
+    const plays = 149;
     const result = quote(
       oneHourRequest(plays, 10),
       settingsWithHowOften(plays)
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.priceKes).toBe(2990);
+    expect(result.priceKes).toBe(2980);
     expect(result.belowMinimum).toBe(true);
   });
 
@@ -229,7 +263,7 @@ describe("earliestStartDate", () => {
   });
 
   it("keeps each play's price to the cent", () => {
-    const result = quote(growingBusiness);
+    const result = quote(growingBusiness, { ...DEFAULT_SETTINGS, kesPerSecond: 1 });
     expect(result.ok && result.perPlayKes).toBe(13.5);
   });
 

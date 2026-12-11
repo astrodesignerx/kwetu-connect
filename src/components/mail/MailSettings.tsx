@@ -139,7 +139,7 @@ function SignatureForm({
           <label className="field"><span>Email</span><input type="email" maxLength={120} value={card.email} placeholder={accountEmail} onChange={(e) => patch({ email: e.target.value })} /></label>
           <label className="field"><span>Website</span><input type="text" maxLength={120} value={card.website} placeholder="kwetuconnectads.co.ke" onChange={(e) => patch({ website: e.target.value })} /></label>
           <label className="field sig-field-full"><span>Location</span><input type="text" maxLength={120} value={card.location} placeholder="Kisumu Ndogo Road, Eldoret" onChange={(e) => patch({ location: e.target.value })} /></label>
-          <label className="field"><span>Booking button text</span><input type="text" maxLength={60} value={card.ctaLabel} placeholder="Book our Eldoret LED screen" onChange={(e) => patch({ ctaLabel: e.target.value })} /></label>
+          <label className="field"><span>Booking button text</span><input type="text" maxLength={60} value={card.ctaLabel} placeholder="Book our Eldoret DOOH screen" onChange={(e) => patch({ ctaLabel: e.target.value })} /></label>
           <label className="field"><span>Booking link URL</span><input type="text" maxLength={200} value={card.ctaUrl} placeholder="https://kwetuconnectads.co.ke/book" onChange={(e) => patch({ ctaUrl: e.target.value })} /></label>
         </div>
 

@@ -49,7 +49,7 @@ export default function QuoteTotals({ result, settings, weeks, chips, tiles, eye
 }) {
   const tags = chips ?? [`${number(weeks)} ${weeks === 1 ? "week" : "weeks"}`];
   return <div className={`quote-card quote-split${result.belowMinimum ? " is-below" : ""}${v2 ? " v2-quote" : ""}`}>
-    <p className="quote-eyebrow">{eyebrow ?? "YOUR QUOTE"}{v2 && <span>VAT included</span>}</p>
+    <p className="quote-eyebrow">{eyebrow ?? "YOUR QUOTE"}{v2 && <span>Excl. 16% VAT</span>}</p>
     <div className="quote-top">
       <div aria-live="polite" aria-atomic="true"><RollingPrice value={result.priceKes} /></div>
       {v2 ? <DiscountRing plays={result.plays} settings={settings} /> : <p className="quote-plays"><strong key={result.plays} className="rolling-number">{number(result.plays)}</strong><small>plays</small></p>}

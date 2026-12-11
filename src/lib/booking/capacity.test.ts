@@ -72,6 +72,7 @@ describe("checkCapacity", () => {
     const existing = [
       existingBooking("first", "Paid", 5, 10, "mine"),
       existingBooking("second", "Paid", 5, 10, "mine"),
+      existingBooking("third", "Paid", 5, 10, "mine"),
     ];
 
     const result = checkCapacity(

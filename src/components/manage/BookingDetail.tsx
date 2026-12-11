@@ -15,6 +15,7 @@ import type { BookingSettings } from "@/lib/booking/settings";
 import AdvertPreview from "./AdvertPreview";
 import BookingDetailTabs from "./BookingDetailTabs";
 import { number } from "@/components/booking/QuoteTotals";
+import { vatFor, totalWithVat } from "@/lib/booking/quote";
 
 export default function BookingDetail({ detail, settings, demo, today, moveBase, confirm, compact = false, initialTab }: { detail: Detail; settings: BookingSettings; demo: boolean; today: string; moveBase: string; confirm?: ReactNode; compact?: boolean; initialTab?: string }) {
   const { booking: b, advertiser: a, adverts, history } = detail;
@@ -47,9 +48,11 @@ export default function BookingDetail({ detail, settings, demo, today, moveBase,
           <div><strong>{advertStatus}</strong>{advert && <p>{advert.seconds} s {extension || "file"}. {advert.decision === "waiting" ? <>Open it in <a className="staff-link underline" href={"/manage/adverts?q=" + encodeURIComponent(reference)}>Adverts</a>.</> : advert.fileName}</p>}<span className="pipeline-pill" data-stage={b.status}>{b.status}</span></div>
         </div></section>
         <section className="staff-card v2-price-card"><h2>Price</h2><dl>
-          <div><dt>{number(b.plays)} plays x {r.lengthSeconds}s x KES {rate}</dt><dd>KES {number(b.fullPriceKes)}</dd></div>
+          <div><dt>{number(b.plays)} plays x {r.lengthSeconds}s x KES {rate} (ex-VAT)</dt><dd>KES {number(b.fullPriceKes)}</dd></div>
           <div><dt>{b.discountPercent ? `Discount, ${b.discountPercent}%` : "Discount, none"}</dt><dd>{saved > 0 ? "KES -" + number(saved) : "KES 0"}</dd></div>
-          <div className="is-total"><dt>Total, VAT included</dt><dd>KES {number(b.priceKes)}</dd></div>
+          <div><dt>Subtotal (ex-VAT)</dt><dd>KES {number(b.priceKes)}</dd></div>
+          <div><dt>VAT (16%)</dt><dd>KES {number(vatFor(b.priceKes))}</dd></div>
+          <div className="is-total"><dt>Total (inc. VAT)</dt><dd>KES {number(totalWithVat(b.priceKes))}</dd></div>
         </dl></section>
         {!detail.capacity.ok && <CapacityNotice capacity={detail.capacity} />}
       </div></div></>;

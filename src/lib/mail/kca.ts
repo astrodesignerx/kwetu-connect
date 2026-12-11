@@ -1,7 +1,8 @@
 import { bookingDates } from "@/components/mail/mail-format";
 import type { Advertiser, Booking, MailDirectory } from "@/lib/store/types";
 import { addDays, bookedHours, type BookingRequest } from "@/lib/booking/hours";
-import { quote } from "@/lib/booking/quote";
+import { quote, totalWithVat } from "@/lib/booking/quote";
+import { PUBLIC_BOOKING_OPEN } from "@/lib/public-booking";
 import { buildQuery } from "@/lib/booking/answers";
 import type { BookingSettings } from "@/lib/booking/settings";
 
@@ -45,7 +46,7 @@ export type MatchInput = { subject: string; text?: string; html?: string | null;
 export type Match = { client: Client | null; booking: Booking | null; by: "manual" | "reference" | "email" | null; bookingBy: "manual" | "reference" | "advert" | null; dismissed?: boolean; unknownReference?: string };
 
 const AUTOMATED_SENDER = /^(no-?reply|noreply|do-?not-?reply|mailer-daemon|notifications?|alerts?|postmaster|cpanel|service|bounce)@/i;
-const ADVERT_KEYWORD = /\b(advert|adverts|advertising|billboard|led\s+screen|screen\s+run|screen|kisumu\s+ndogo|campaign|booking|quote|quotation|slot|slots|plays|on[\s-]?air|artwork|creative|video\s+ad|mp4|m-?pesa|mpesa|payment|deposit|invoice|receipt|schedule)\b/i;
+const ADVERT_KEYWORD = /\b(advert|adverts|advertising|billboard|dooh|pdooh|digital\s+out[\s-]?of[\s-]?home|led\s+screen|screen\s+run|screen|kisumu\s+ndogo|campaign|booking|quote|quotation|slot|slots|plays|on[\s-]?air|artwork|creative|video\s+ad|mp4|m-?pesa|mpesa|payment|deposit|invoice|receipt|schedule)\b/i;
 const ADVERT_MEDIA = /\.(mp4|png|jpe?g|webp)$/i;
 
 export function clientsFrom(data: MailDirectory, links: ClientLink[] = []): Client[] {
@@ -145,5 +146,7 @@ export function managerBrief(data: MailDirectory, today: string) {
 export function quickQuote(request: BookingRequest, settings: BookingSettings) {
   const result = quote(request, settings);
   const href = "/book?" + buildQuery(request);
-  return { result, href, reply: result.ok ? `For ${request.lengthSeconds} second plays from ${bookingDates(request.startDate,request.endDate)}, your plan gives ${result.plays.toLocaleString("en-GB")} plays for KES ${result.priceKes.toLocaleString("en-GB")}. ${result.belowMinimum ? `This is below the minimum order of KES ${settings.minOrderKes.toLocaleString("en-GB")}. Please extend the plan.` : "Subject to availability and booking confirmation."}\nView the plan: https://kwetuconnectads.co.ke${href}` : "" };
+  const incVat = result.ok ? totalWithVat(result.priceKes) : 0;
+  const planLink = PUBLIC_BOOKING_OPEN ? `\nView the plan: https://kwetuconnectads.co.ke${href}` : "";
+  return { result, href, reply: result.ok ? `For ${request.lengthSeconds} second plays from ${bookingDates(request.startDate,request.endDate)}, your plan gives ${result.plays.toLocaleString("en-GB")} plays for KES ${result.priceKes.toLocaleString("en-GB")} ex-VAT (KES ${incVat.toLocaleString("en-GB")} inc. 16% VAT). ${result.belowMinimum ? `This is below the minimum order of KES ${settings.minOrderKes.toLocaleString("en-GB")} ex-VAT. Please extend the plan.` : "Subject to availability and booking confirmation."}${planLink}` : "" };
 }

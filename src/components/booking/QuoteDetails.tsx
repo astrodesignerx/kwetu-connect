@@ -1,7 +1,7 @@
 import { bookedHours, cellKey, requestCells, weekdayOf, type BookingRequest } from "@/lib/booking/hours";
 import type { BlockId, BookingSettings } from "@/lib/booking/settings";
 import { BLOCK_ORDER, DAY_ORDER, type Selection } from "@/lib/booking/selection";
-import type { QuoteSuccess } from "@/lib/booking/quote";
+import { vatFor, totalWithVat, type QuoteSuccess } from "@/lib/booking/quote";
 import { number } from "./QuoteTotals";
 
 export type { AdvertStep } from "./NextSteps";
@@ -42,13 +42,17 @@ export function PlaySplit({ request, settings }: { request: BookingRequest; sett
 
 export default function QuoteDetails({ request, result, settings }: { request: BookingRequest; result: QuoteSuccess; settings: BookingSettings; advert?: AdvertStep }) {
   const saved = result.fullPriceKes - result.priceKes;
+  const vat = vatFor(result.priceKes);
+  const grandTotal = totalWithVat(result.priceKes);
   return <div className="quote-details">
     <section className="quote-breakdown" aria-label="How the price is built">
       <dl>
         <div><dt>{number(result.plays)} plays x {request.lengthSeconds}s</dt><dd>{number(result.plays * request.lengthSeconds)} seconds</dd></div>
-        <div><dt>KES {number(settings.kesPerSecond)} a second</dt><dd>KES {number(result.fullPriceKes)}</dd></div>
+        <div><dt>KES {number(settings.kesPerSecond)} a second (ex-VAT)</dt><dd>KES {number(result.fullPriceKes)}</dd></div>
         <div><dt>Discount</dt><dd>{result.discountPercent ? `${result.discountPercent}%, minus KES ${number(saved)}` : "0%"}</dd></div>
-        <div className="is-total"><dt>Total</dt><dd key={result.priceKes}>KES {number(result.priceKes)}</dd></div>
+        <div><dt>Subtotal (ex-VAT)</dt><dd key={result.priceKes}>KES {number(result.priceKes)}</dd></div>
+        <div><dt>VAT (16%)</dt><dd>KES {number(vat)}</dd></div>
+        <div className="is-total"><dt>Total (inc. VAT)</dt><dd key={grandTotal}>KES {number(grandTotal)}</dd></div>
       </dl>
     </section>
   </div>;

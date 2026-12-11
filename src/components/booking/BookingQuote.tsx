@@ -141,7 +141,7 @@ export default function BookingQuote({ initialAnswers, initialOccupancy, today, 
       <div className="booking-layout">
         <div className="booking-controls">
           <Card className="advert-card v2-advert-folder">
-            <div className="control-title"><span className="v2-advert-folder-icon"><FilmStrip size={18} aria-hidden="true" /></span><div><h2>Your advert</h2><p>KES {settings.kesPerSecond} a second, every play.</p></div></div>
+            <div className="control-title"><span className="v2-advert-folder-icon"><FilmStrip size={18} aria-hidden="true" /></span><div><h2>Your advert</h2><p>KES {settings.kesPerSecond} a second (ex-VAT), every play.</p></div></div>
             <fieldset><legend>Length</legend><SegmentedChoice options={settings.lengths.map((length) => ({ value: length, label: length + "s" }))} value={answers.lengthSeconds} onChange={(lengthSeconds) => change({ lengthSeconds })} /></fieldset>
             <div className="plays-stepper" role="group" aria-labelledby="plays-label">
               <div><span id="plays-label">Plays an hour</span><p>{oftenOption?.label}</p></div>

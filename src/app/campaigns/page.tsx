@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import CampaignTheater from "@/components/CampaignTheater";
 
 export const metadata: Metadata = {
-  title: "Recently on Screen | Campaigns on Our Eldoret LED Billboard",
+  title: "Recently on Screen | Campaigns on Our Eldoret DOOH Screen",
   description:
-    "Campaigns running now and recently on Kwetu Connect's LED billboard on Kisumu Ndogo Road, Eldoret, with real motion creative from the screen.",
+    "Campaigns running now and recently on Kwetu Connect's DOOH screen on Kisumu Ndogo Road, Eldoret, with real motion creative from the display.",
   alternates: { canonical: "/campaigns" },
 };
 
@@ -18,7 +18,7 @@ export default function CampaignsPage() {
               Recently on <span className="italic text-brand-500">screen</span>
             </h1>
             <p className="text-sm sm:text-base text-gray-300 leading-relaxed max-w-2xl">
-              Campaigns running now and recently on our LED billboard at Kisumu
+              Campaigns running now and recently on our DOOH screen at Kisumu
               Ndogo Road, Eldoret.
             </p>
           </div>

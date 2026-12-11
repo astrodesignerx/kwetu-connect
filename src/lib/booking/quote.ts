@@ -1,5 +1,8 @@
 import { bookedHours, isValidDate, type BookingRequest } from "./hours";
-import { DEFAULT_SETTINGS, type BookingSettings } from "./settings";
+import { DEFAULT_SETTINGS, VAT_RATE, type BookingSettings } from "./settings";
+
+export const vatFor = (exVatKes: number) => Math.round(exVatKes * VAT_RATE);
+export const totalWithVat = (exVatKes: number) => exVatKes + vatFor(exVatKes);
 
 export type NextDiscountStep = {
   minPlays: number;

@@ -11,7 +11,7 @@ import { RULEBOOK_EXAMPLES } from "@/lib/store/examples";
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const HINTS: Record<Section, string> = {
-  price: "Price per second and minimum order.",
+  price: "Price per second (ex-VAT) and minimum order.",
   discounts: "Applies to the whole order when its play threshold is reached.",
   capacity: "Saleable seconds and maximum plays per advertiser, per hour.",
   lengths: "Available advert lengths.",
@@ -74,11 +74,11 @@ export default function SettingsEditor({ initial, activeBookings }: { initial: B
         {open ? <><div className="settings-panel-head"><h2>Editing <span>{TITLES[open]}</span></h2><span className="settings-state" data-draft={unsaved}>{unsaved ? "Draft" : "Saved"}</span><button type="button" className="settings-remove" aria-label="Close panel" onClick={() => setOpen(null)}><X size={14} aria-hidden="true" /></button></div><p className="settings-sub">{HINTS[open]}</p>{editors[open]}</>
           : <p className="settings-sub">New quotes use these settings. Existing bookings keep their price.</p>}
       </fieldset>
-      <div className="settings-impact"><b>Sample orders</b>
+      <div className="settings-impact"><b>Internal rate reference (ex-VAT)</b>
         {error ? <p role="alert" className="settings-error">{error}</p> : RULEBOOK_EXAMPLES.map((example) => {
           const before = quote(example.request, initial); const after = quote(example.request, candidate);
           const changed = before.ok && after.ok && before.priceKes !== after.priceKes;
-          return <div key={example.name} className="settings-example"><span>{after.ok ? `${n(after.plays)} plays x ${example.request.lengthSeconds}s, ${after.discountPercent ? after.discountPercent + "% off" : "no discount"}` : example.name}</span>
+          return <div key={example.name} className="settings-example"><span>{after.ok ? `${example.name}: ${n(after.plays)} plays x ${example.request.lengthSeconds}s, ${after.discountPercent ? after.discountPercent + "% off" : "no discount"}` : example.name}</span>
             <span>{after.ok ? <>{changed && before.ok && <s>KES {n(before.priceKes)}</s>} <b data-changed={changed}>KES {n(after.priceKes)}</b>{after.belowMinimum ? " below smallest order" : ""}</> : after.errors.join(" ")}</span></div>;
         })}
       </div>

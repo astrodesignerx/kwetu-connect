@@ -31,6 +31,13 @@ export async function signedInStaff(): Promise<string | null> {
   if (isMemoryMode()) return null;
   return verifiedStaffEmail();
 }
+/** True when the request belongs to a signed-in staff member (or active demo cookie in memory mode). */
+export async function isStaffSession(): Promise<boolean> {
+  if (isMemoryMode()) {
+    return (await cookies()).get("kca_demo")?.value === "1";
+  }
+  return (await verifiedStaffEmail()) !== null;
+}
 export async function requireStaff(returnTo: "/manage" | "/mail" = "/manage"): Promise<{ email: string }> {
   const signIn = returnTo === "/mail" ? "/mail/sign-in" : "/manage/sign-in";
   if (isMemoryMode()) {

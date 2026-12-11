@@ -31,18 +31,20 @@ const siteUrl = "https://kwetuconnectads.co.ke";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Kwetu Connect Advertising | LED Billboard Advertising in Eldoret",
+    default: "Kwetu Connect Advertising | DOOH Advertising in Eldoret, Kenya",
     template: "%s | Kwetu Connect Advertising",
   },
   description:
-    "Eldoret's premier LED billboard advertising platform. Put your brand where it can't be ignored. Connecting Brands to Community.",
+    "Eldoret's premier Digital Out-of-Home (DOOH) advertising media owner. High-impact digital outdoor inventory in Eldoret and the North Rift, Kenya.",
   keywords: [
-    "LED billboard",
-    "advertising",
-    "Eldoret",
-    "digital signage",
-    "outdoor advertising",
-    "Kenya",
+    "DOOH advertising Kenya",
+    "Digital Out-of-Home Eldoret",
+    "DOOH media inventory Kenya",
+    "digital billboard Eldoret",
+    "outdoor advertising North Rift Kenya",
+    "programmatic DOOH Kenya",
+    "DOOH media owner Kenya",
+    "Eldoret billboard advertising",
   ],
   alternates: {
     canonical: "/",
@@ -51,24 +53,24 @@ export const metadata: Metadata = {
     type: "website",
     url: siteUrl,
     siteName: "Kwetu Connect Advertising",
-    title: "Kwetu Connect Advertising | LED Billboard Advertising in Eldoret",
+    title: "Kwetu Connect Advertising | DOOH Advertising in Eldoret, Kenya",
     description:
-      "Eldoret's premier LED billboard advertising platform. Put your brand where it can't be ignored.",
+      "Eldoret's premier Digital Out-of-Home (DOOH) advertising media owner. Put your brand where it can't be ignored.",
     locale: "en_KE",
     images: [
       {
         url: "/images/og-image.jpg",
         width: 1200,
         height: 630,
-        alt: "Kwetu Connect LED billboard in Eldoret",
+        alt: "Kwetu Connect DOOH screen in Eldoret",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kwetu Connect Advertising | LED Billboard Advertising in Eldoret",
+    title: "Kwetu Connect Advertising | DOOH Advertising in Eldoret, Kenya",
     description:
-      "Eldoret's premier LED billboard advertising platform. Put your brand where it can't be ignored.",
+      "Eldoret's premier Digital Out-of-Home (DOOH) advertising media owner. Put your brand where it can't be ignored.",
     images: ["/images/og-image.jpg"],
   },
 };
@@ -82,7 +84,7 @@ const localBusinessJsonLd = {
   "@type": "LocalBusiness",
   name: "Kwetu Connect Advertising",
   description:
-    "LED billboard advertising in Eldoret, Kenya. Digital outdoor advertising on Kisumu Ndogo Road near Langas Junction.",
+    "Independent Digital Out-of-Home (DOOH) media owner in Eldoret, Kenya. Roadside digital outdoor advertising inventory on Kisumu Ndogo Road near Langas Junction, serving Eldoret and the North Rift.",
   url: siteUrl,
   telephone: "+254729911021",
   email: "info@kwetuconnectads.co.ke",

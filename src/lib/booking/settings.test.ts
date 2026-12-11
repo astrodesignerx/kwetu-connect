@@ -26,6 +26,7 @@ describe("DEFAULT_SETTINGS", () => {
       "Every 10 minutes",
       "Every 6 minutes",
       "Every 3 minutes",
+      "Every 2 minutes",
     ]);
   });
 

@@ -7,7 +7,7 @@ export default function StaticVsLed() {
   const { ref, inView } = useInView(0.5);
 
   return (
-    <section id="static-vs-led" className="relative py-20 lg:py-24 bg-white overflow-hidden scroll-mt-[88px]">
+    <section id="static-vs-dooh" className="relative py-20 lg:py-24 bg-white overflow-hidden scroll-mt-[88px]">
       <div ref={ref} className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-[720px] mb-12 flex flex-col justify-between min-h-[170px]">
           <div>
@@ -16,7 +16,7 @@ export default function StaticVsLed() {
                 inView ? "animate-fade-up delay-1" : "anim-pending"
               }`}
             >
-              <span className="text-black">LED beats static,</span>
+              <span className="text-black">DOOH beats static,</span>
               <br />
               <span className="text-black">on every measure.</span>
             </h2>
@@ -27,7 +27,7 @@ export default function StaticVsLed() {
               inView ? "animate-fade-up delay-2" : "anim-pending"
             }`}
           >
-            Printed billboards fade into the background. An LED screen commands
+            Printed billboards fade into the background. A DOOH screen commands
             attention day and night, with motion, repetition, and real-time
             updates static can never match.
           </p>
@@ -74,7 +74,7 @@ export default function StaticVsLed() {
           >
             <div className="flex items-center justify-between mb-6">
               <span className="text-[0.6875rem] font-semibold text-white/80 uppercase tracking-wider">
-                LED Billboard
+                DOOH Screen
               </span>
               <span className="text-[0.6875rem] text-white/70 italic">
                 - the Kwetu way

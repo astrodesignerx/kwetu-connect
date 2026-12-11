@@ -104,7 +104,8 @@ function MarqueeCard({
 }
 
 export default function RecentCampaigns() {
-  const loop = [...campaigns, ...campaigns];
+  // Quadruple the 3 real campaigns so each half-loop stays wider than ultrawide screens.
+  const loop = [...campaigns, ...campaigns, ...campaigns, ...campaigns];
   const viewportRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
   const isHoveringRef = useRef(false);
@@ -148,7 +149,7 @@ export default function RecentCampaigns() {
             </AnimatedItem>
             <AnimatedItem delay={2}>
               <p className="text-sm text-gray-400 leading-relaxed mt-4 max-w-xl">
-                Campaigns running now and recently on our LED billboard at Kisumu Ndogo Road.
+                Campaigns running now and recently on our DOOH screen at Kisumu Ndogo Road.
               </p>
             </AnimatedItem>
           </div>

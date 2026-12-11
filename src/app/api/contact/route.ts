@@ -14,10 +14,12 @@ const FROM_EMAIL =
   process.env.CONTACT_FROM_EMAIL || "Kwetu Connect <no-reply@kwetuconnectads.co.ke>";
 
 type ContactPayload = {
+  enquiryType?: string;
   fullName?: string;
   company?: string;
   phone?: string;
   email?: string;
+  market?: string;
   campaignBrief?: string;
   need?: string;
   botcheck?: string;
@@ -51,10 +53,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   }
 
+  const isPartner = body.enquiryType === "partner";
   const fullName = (body.fullName || "").trim();
   const company = (body.company || "").trim();
   const phone = (body.phone || "").trim();
   const email = (body.email || "").trim();
+  const market = (body.market || "").trim();
   const campaignBrief = (body.campaignBrief || "").trim();
   const need = (body.need || "").trim() || "Not specified";
 
@@ -87,31 +91,41 @@ export async function POST(request: Request) {
 
   const resend = new Resend(apiKey);
 
+  const heading = isPartner ? "New media / pDOOH partnership enquiry" : "New website enquiry";
+  const briefHeading = isPartner ? "Integration & inventory notes" : "Campaign brief";
+  const marketRow = market
+    ? `<tr><td style="padding: 4px 16px 4px 0; color: #666;">Market</td><td style="padding: 4px 0;">${esc(market)}</td></tr>`
+    : "";
+
   const html = `
     <div style="font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.6;">
-      <h2 style="margin: 0 0 16px;">New website inquiry</h2>
+      <h2 style="margin: 0 0 16px;">${heading}</h2>
       <table cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+        <tr><td style="padding: 4px 16px 4px 0; color: #666;">Type</td><td style="padding: 4px 0;">${isPartner ? "Media / pDOOH Partner" : "Advertiser / Agency"}</td></tr>
         <tr><td style="padding: 4px 16px 4px 0; color: #666;">Name</td><td style="padding: 4px 0;"><strong>${esc(fullName)}</strong></td></tr>
-        <tr><td style="padding: 4px 16px 4px 0; color: #666;">Company</td><td style="padding: 4px 0;">${esc(company)}</td></tr>
+        <tr><td style="padding: 4px 16px 4px 0; color: #666;">${isPartner ? "Platform / Agency" : "Company"}</td><td style="padding: 4px 0;">${esc(company)}</td></tr>
         <tr><td style="padding: 4px 16px 4px 0; color: #666;">Phone</td><td style="padding: 4px 0;">${esc(phone)}</td></tr>
         <tr><td style="padding: 4px 16px 4px 0; color: #666;">Email</td><td style="padding: 4px 0;">${esc(email)}</td></tr>
-        <tr><td style="padding: 4px 16px 4px 0; color: #666;">Needs</td><td style="padding: 4px 0;">${esc(need)}</td></tr>
+        ${marketRow}
+        <tr><td style="padding: 4px 16px 4px 0; color: #666;">${isPartner ? "Partnership" : "Needs"}</td><td style="padding: 4px 0;">${esc(need)}</td></tr>
       </table>
-      <h3 style="margin: 20px 0 8px;">Campaign brief</h3>
+      <h3 style="margin: 20px 0 8px;">${briefHeading}</h3>
       <p style="white-space: pre-wrap; margin: 0;">${esc(campaignBrief)}</p>
     </div>
   `;
 
   const text = [
-    "New website inquiry",
+    heading,
     "",
+    `Type: ${isPartner ? "Media / pDOOH Partner" : "Advertiser / Agency"}`,
     `Name: ${fullName}`,
-    `Company: ${company}`,
+    `${isPartner ? "Platform / Agency" : "Company"}: ${company}`,
     `Phone: ${phone}`,
     `Email: ${email}`,
-    `Needs: ${need}`,
+    ...(market ? [`Market: ${market}`] : []),
+    `${isPartner ? "Partnership" : "Needs"}: ${need}`,
     "",
-    "Campaign brief:",
+    `${briefHeading}:`,
     campaignBrief,
   ].join("\n");
 
@@ -120,7 +134,7 @@ export async function POST(request: Request) {
       from: FROM_EMAIL,
       to: [TO_EMAIL],
       replyTo: email,
-      subject: `Website inquiry from ${fullName} (${company})`,
+      subject: `${isPartner ? "Partnership enquiry" : "Website enquiry"} from ${fullName} (${company})`,
       html,
       text,
     });

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 const sections = [
   {
     heading: "1. About these terms",
-    body: "These terms govern your use of the Kwetu Connect Advertising website and your engagement of our LED billboard advertising services in Eldoret, Kenya. By submitting an inquiry or booking a campaign, you accept these terms.",
+    body: "These terms govern your use of the Kwetu Connect Advertising website and your engagement of our Digital Out-of-Home (DOOH) advertising services in Eldoret, Kenya. By submitting an enquiry or booking a campaign, you accept these terms.",
   },
   {
     heading: "2. Inquiries and quotations",

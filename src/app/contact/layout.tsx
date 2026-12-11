@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Contact Us | Book Plays on Our LED Billboard",
+  title: "Contact Us | Advertise or Partner on Our Eldoret DOOH Screen",
   description:
-    "Book LED billboard advertising in Eldoret. Call +254 729 911 021, email info@kwetuconnectads.co.ke, or send your campaign brief and get a plan that fits within 24 hours.",
+    "Request a DOOH advertising rate card or explore a pDOOH and media partnership in Eldoret, Kenya. Call +254 729 911 021, email info@kwetuconnectads.co.ke, or send your brief.",
   alternates: { canonical: "/contact" },
 };
 

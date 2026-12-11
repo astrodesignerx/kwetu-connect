@@ -1,30 +1,64 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle } from "@phosphor-icons/react";
 import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
 
-const needs = [
-  "A small booking",
-  "A large campaign",
-  "A screen takeover",
-  "Design help",
-  "Not sure yet",
+type EnquiryType = "advertiser" | "partner";
+
+function subscribeLocation(notify: () => void) {
+  window.addEventListener("popstate", notify);
+  return () => window.removeEventListener("popstate", notify);
+}
+const getUrlEnquiryType = (): EnquiryType =>
+  new URLSearchParams(window.location.search).get("type") === "partner"
+    ? "partner"
+    : "advertiser";
+const getServerEnquiryType = (): EnquiryType => "advertiser";
+
+const advertiserNeeds = [
+  "Brand / Business Campaign",
+  "Agency Media Buying",
+  "Screen Takeover",
+  "Creative Design",
+  "Rate Card Request",
+];
+
+const partnershipTypes = [
+  "pDOOH / SSP Integration",
+  "DSP / Agency Network",
+  "Regional Media Aggregator",
+  "Inventory & Media Kit",
+  "Strategic Partnership",
 ];
 
 export default function ContactPage() {
+  const urlMode = useSyncExternalStore(
+    subscribeLocation,
+    getUrlEnquiryType,
+    getServerEnquiryType
+  );
+  const [selectedMode, setSelectedMode] = useState<EnquiryType | null>(null);
+  const enquiryType = selectedMode ?? urlMode;
   const [formData, setFormData] = useState({
     fullName: "",
     company: "",
     phone: "",
     email: "",
+    market: "",
     campaignBrief: "",
     need: "",
   });
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+
+  const switchMode = (mode: EnquiryType) => {
+    setSelectedMode(mode);
+    setFormData((prev) => ({ ...prev, need: "" }));
+    setErrorMessage("");
+  };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -50,10 +84,12 @@ export default function ContactPage() {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
           botcheck: honeypot || "",
+          enquiryType,
           fullName: formData.fullName,
           company: formData.company,
           phone: formData.phone,
           email: formData.email,
+          market: enquiryType === "partner" ? formData.market : "",
           need: formData.need || "Not specified",
           campaignBrief: formData.campaignBrief,
         }),
@@ -69,10 +105,13 @@ export default function ContactPage() {
       setErrorMessage(
         err instanceof Error && err.message !== "Submission failed"
           ? err.message
-          : "Something went wrong sending your inquiry. Please try again, or email info@kwetuconnectads.co.ke."
+          : "Something went wrong sending your enquiry. Please try again, or email info@kwetuconnectads.co.ke."
       );
     }
   };
+
+  const isPartner = enquiryType === "partner";
+  const pillOptions = isPartner ? partnershipTypes : advertiserNeeds;
 
   return (
     <>
@@ -90,7 +129,9 @@ export default function ContactPage() {
               on screen?
             </h1>
             <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
-              Fill in the form and we&apos;ll respond within one business day.
+              Request a customised DOOH rate card for your campaign or reach our
+              team regarding agency and pDOOH supply partnerships. We respond
+              within one business day.
             </p>
           </div>
         </div>
@@ -104,19 +145,50 @@ export default function ContactPage() {
                 <div className="rounded-2xl border border-green-200 bg-green-50 p-8 text-center h-full">
                   <CheckCircle size={48} weight="regular" className="text-green-600 mx-auto mb-4" />
                   <h3 className="text-xl font-bold text-green-900 mb-2">
-                    Inquiry Sent!
+                    Enquiry Sent!
                   </h3>
                   <p className="text-sm text-green-700">
                     Thank you for reaching out. The Kwetu Connect team will
-                    contact you within 24 hours with a plan that fits.
+                    contact you within 24 hours with a tailored response.
                   </p>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-8 lg:p-10 h-full flex flex-col">
+                  <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Enquiry route">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={!isPartner}
+                      onClick={() => switchMode("advertiser")}
+                      className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors border cursor-pointer ${
+                        !isPartner
+                          ? "bg-black text-white border-black"
+                          : "bg-gray-100 text-gray-700 border-gray-200 hover:border-black/40"
+                      }`}
+                    >
+                      Advertise with KCA
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isPartner}
+                      onClick={() => switchMode("partner")}
+                      className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors border cursor-pointer ${
+                        isPartner
+                          ? "bg-black text-white border-black"
+                          : "bg-gray-100 text-gray-700 border-gray-200 hover:border-black/40"
+                      }`}
+                    >
+                      Media &amp; pDOOH Partnerships
+                    </button>
+                  </div>
+
                   <div className="flex items-start justify-between mb-8">
                     <div>
                       <h3 className="text-xl font-bold font-sans text-black">
-                        Tell us about your campaign.
+                        {isPartner
+                          ? "Partner on Eldoret DOOH inventory."
+                          : "Tell us about your campaign."}
                       </h3>
                     </div>
                     <div className="text-right flex-shrink-0">
@@ -142,7 +214,7 @@ export default function ContactPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
                       <div>
                         <label htmlFor="fullName" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                          Full Name <span className="text-red-500">*</span>
+                          {isPartner ? "Contact Person" : "Full Name"} <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="fullName"
@@ -152,12 +224,12 @@ export default function ContactPage() {
                           value={formData.fullName}
                           onChange={handleChange}
                           className="w-full px-4 py-3 rounded-lg border border-gray-200 bg-gray-100 text-gray-900 text-base sm:text-sm focus:outline-none focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 transition-colors placeholder:text-gray-400"
-                          placeholder="John Doe"
+                          placeholder="Jane Wanjiku"
                         />
                       </div>
                       <div>
                         <label htmlFor="company" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                          Company / Business <span className="text-red-500">*</span>
+                          {isPartner ? "Platform / Agency" : "Company / Organisation"} <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="company"
@@ -167,7 +239,7 @@ export default function ContactPage() {
                           value={formData.company}
                           onChange={handleChange}
                           className="w-full px-4 py-3 rounded-lg border border-gray-200 bg-gray-100 text-gray-900 text-base sm:text-sm focus:outline-none focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 transition-colors placeholder:text-gray-400"
-                          placeholder="Your Business Ltd."
+                          placeholder={isPartner ? "Platform or Agency Name" : "Your Business Ltd."}
                         />
                       </div>
                       <div>
@@ -187,7 +259,7 @@ export default function ContactPage() {
                       </div>
                       <div>
                         <label htmlFor="email" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                          Email Address <span className="text-red-500">*</span>
+                          {isPartner ? "Business Email" : "Email Address"} <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="email"
@@ -202,18 +274,35 @@ export default function ContactPage() {
                       </div>
                     </div>
 
+                    {isPartner && (
+                      <div className="mb-5">
+                        <label htmlFor="market" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                          Country &amp; Market
+                        </label>
+                        <input
+                          id="market"
+                          name="market"
+                          type="text"
+                          value={formData.market}
+                          onChange={handleChange}
+                          className="w-full px-4 py-3 rounded-lg border border-gray-200 bg-gray-100 text-gray-900 text-base sm:text-sm focus:outline-none focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 transition-colors placeholder:text-gray-400"
+                          placeholder="e.g. Kenya, East Africa, UK / Europe"
+                        />
+                      </div>
+                    )}
+
                     <div className="mb-5">
                       <span id="need-label" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-2">
-                        What do you need?
+                        {isPartner ? "Partnership type" : "What do you need?"}
                       </span>
                       <div className="flex flex-wrap gap-2" role="group" aria-labelledby="need-label">
-                        {needs.map((item) => (
+                        {pillOptions.map((item) => (
                           <button
                             key={item}
                             type="button"
                             aria-pressed={formData.need === item}
                             onClick={() => setFormData((prev) => ({ ...prev, need: item }))}
-                            className={`px-4 py-2.5 rounded-full text-xs font-semibold transition-colors border ${
+                            className={`px-4 py-2.5 rounded-full text-xs font-semibold transition-colors border cursor-pointer ${
                               formData.need === item
                                 ? "bg-brand-500 text-black border-brand-500"
                                 : "bg-gray-100 text-gray-700 border-gray-200 hover:border-brand-500 hover:bg-brand-500/15"
@@ -227,7 +316,7 @@ export default function ContactPage() {
 
                     <div className="mb-6 flex-1">
                       <label htmlFor="campaignBrief" className="block text-[0.6875rem] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-                        Campaign Brief <span className="text-red-500">*</span>
+                        {isPartner ? "Integration & Inventory Notes" : "Campaign Brief"} <span className="text-red-500">*</span>
                       </label>
                       <textarea
                         id="campaignBrief"
@@ -237,7 +326,11 @@ export default function ContactPage() {
                         value={formData.campaignBrief}
                         onChange={handleChange}
                         className="w-full px-4 py-3 rounded-lg border border-gray-200 bg-gray-100 text-gray-900 text-base sm:text-sm focus:outline-none focus:border-brand-600 focus:ring-3 focus:ring-brand-600/15 transition-colors placeholder:text-gray-400 resize-y"
-                        placeholder="Tell us about your product, campaign goal, and preferred duration"
+                        placeholder={
+                          isPartner
+                            ? "Share your integration method (VAST, JSON API, browser player, or direct agency buy), markets covered, and inventory requirements"
+                            : "Tell us about your brand, campaign goal, target dates, and preferred advert duration"
+                        }
                       />
                     </div>
 
@@ -250,9 +343,9 @@ export default function ContactPage() {
                     <button
                       type="submit"
                       disabled={status === "sending"}
-                      className="group btn-sweep w-full px-6 py-3 rounded-full bg-brand-500 text-black font-semibold text-sm tracking-wide transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="group btn-sweep w-full px-6 py-3 rounded-full bg-brand-500 text-black font-semibold text-sm tracking-wide transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      {status === "sending" ? "Sending…" : "Send Inquiry"}
+                      {status === "sending" ? "Sending..." : isPartner ? "Send Partnership Enquiry" : "Send Enquiry"}
                       <ArrowRight size={14} className="ml-1.5 inline group-hover:translate-x-0.5 transition-transform duration-200" />
                     </button>
 

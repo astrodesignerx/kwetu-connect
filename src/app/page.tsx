@@ -6,7 +6,6 @@ import { ArrowRight, CaretDown } from "@phosphor-icons/react";
 import StaticVsLed from "@/components/StaticVsLed";
 import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
-import HeroAccessories from "@/components/HeroAccessories";
 import HowItWorks from "@/components/HowItWorks";
 import RecentCampaigns from "@/components/RecentCampaigns";
 import WhoWeWorkWith from "@/components/WhoWeWorkWith";
@@ -98,7 +97,7 @@ export default function HomePage() {
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-500" />
                 </span>
                 <span className="section-label inline-block text-xs font-semibold text-brand-600 uppercase tracking-[0.15em]">
-                  LED ADVERTISING
+                  DOOH ADVERTISING
                 </span>
               </div>
             </AnimatedItem>
@@ -111,8 +110,8 @@ export default function HomePage() {
             </AnimatedItem>
             <AnimatedItem delay={3}>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed mb-10 max-w-xl">
-                Eldoret&apos;s premier LED billboard advertising platform.<br />
-                Put your brand where it can&apos;t be ignored.
+                Eldoret&apos;s premier Digital Out-of-Home (DOOH) media owner.<br />
+                Put your brand where it can&apos;t be ignored across the North Rift.
               </p>
             </AnimatedItem>
             <AnimatedItem delay={4}>
@@ -128,7 +127,7 @@ export default function HomePage() {
                   href="/billboard"
                   className="btn-outline inline-flex items-center justify-center px-6 py-3 rounded-full border border-white/25 text-gray-200 font-semibold text-sm tracking-wide hover:bg-white/10 hover:text-brand-500 hover:border-white/40 no-underline"
                 >
-                  View Our Billboard
+                  View Our Screen
                 </Link>
               </div>
           </AnimatedItem>
@@ -142,9 +141,9 @@ export default function HomePage() {
                     onClick={() => {
             const lenis = getLenis();
             if (lenis) {
-              lenis.scrollTo("#static-vs-led", { duration: 1.5 });
+              lenis.scrollTo("#static-vs-dooh", { duration: 1.5 });
             } else {
-              document.getElementById("static-vs-led")?.scrollIntoView({ behavior: "smooth" });
+              document.getElementById("static-vs-dooh")?.scrollIntoView({ behavior: "smooth" });
             }
           }}
           className="flex flex-col items-center gap-1 pb-8 pointer-events-auto animate-float cursor-pointer bg-transparent border-none"
@@ -156,8 +155,6 @@ export default function HomePage() {
         </button>
         </div>
       </AnimatedSection>
-
-      <HeroAccessories />
 
       <StaticVsLed />
 
@@ -200,9 +197,9 @@ export default function HomePage() {
             <div className="rounded-2xl border border-black/10 bg-white/20 backdrop-blur-sm overflow-hidden">
               <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-black/10">
                 {[
-                  { highlight: "35,000\u201355,000+", title: "Daily Impressions", desc: "Vehicles and pedestrians passing our Eldoret screen every day." },
-                  { highlight: "60 /hr", title: "Exposures per Hour", desc: "Multiple exposures per visit drive recognition that static can\u2019t match." },
-                  { highlight: "200 m", title: "Viewing Distance", desc: "Visible well before the junction, day and night, from multi-lane traffic." },
+                  { highlight: "35,000-55,000+", title: "Daily Corridor Traffic", desc: "Estimated vehicles and pedestrians passing our Eldoret DOOH screen daily (Opportunities to See)." },
+                  { highlight: "Up to 30 /hr", title: "Plays per Hour", desc: "High-frequency rotation builds brand recall that static billboards can\u2019t match, backed by Proof-of-Play logs." },
+                  { highlight: "200 m", title: "Viewing Distance", desc: "Clear sightlines well before Langas Junction, day and night, across multi-lane traffic." },
                 ].map((col) => (
                   <div key={col.title} className="p-8 lg:p-10 flex flex-col">
                     <span className="text-3xl sm:text-4xl font-extrabold font-sans text-black mb-2">{col.highlight}</span>
@@ -212,6 +209,9 @@ export default function HomePage() {
                 ))}
               </div>
             </div>
+            <p className="text-xs text-black/70 mt-4 max-w-3xl">
+              Traffic figures reflect estimated daily vehicle and pedestrian flow along Kisumu Ndogo Road near Langas Junction. Campaign delivery is verified through scheduled Proof-of-Play reporting.
+            </p>
           </AnimatedItem>
         </div>
       </AnimatedSection>

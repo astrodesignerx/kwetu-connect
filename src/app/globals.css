@@ -165,15 +165,6 @@ html.js .anim-pending {
   50% { box-shadow: 0 0 30px rgba(237, 179, 71, 0.3), 0 0 60px rgba(237, 179, 71, 0.1); }
 }
 
-@keyframes marquee {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
-}
-
-.animate-marquee {
-  animation: marquee 60s linear infinite;
-}
-
 @keyframes fade-up-slow {
   from {
     opacity: 0;

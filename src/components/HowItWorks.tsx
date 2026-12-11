@@ -11,7 +11,7 @@ const steps = [
   {
     icon: Palette,
     title: "Creative design",
-    body: "We design or adapt your creative, sized and optimised for the LED screen.",
+    body: "We design or adapt your creative, sized and optimised for our DOOH screen.",
   },
   {
     icon: Broadcast,

@@ -47,7 +47,7 @@ export function checkLength(kind: Measured["kind"], duration: number | null, boo
 export function checkLight(brightness: number | null, contrast: number | null): Omit<CheckResult, "id" | "label"> {
   if (brightness === null || contrast === null) return { state: "warn", detail: "We could not read the picture. KCA will check it by eye." };
   if (brightness < 0.12) return { state: "warn", detail: "Very dark. It may be hard to see in daylight." };
-  if (brightness > 0.88) return { state: "warn", detail: "Very bright and pale. Colours may wash out on the LED screen." };
+  if (brightness > 0.88) return { state: "warn", detail: "Very bright and pale. Colours may wash out on the DOOH screen." };
   if (contrast < 0.1) return { state: "warn", detail: "Low contrast. Text may be hard to read from the road." };
   return { state: "pass", detail: "Good brightness and contrast for the road." };
 }

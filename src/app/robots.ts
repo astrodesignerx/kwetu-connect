@@ -5,6 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
+      disallow: ["/book", "/manage", "/mail"],
     },
     sitemap: "https://kwetuconnectads.co.ke/sitemap.xml",
   };

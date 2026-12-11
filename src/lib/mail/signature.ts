@@ -43,7 +43,7 @@ export function defaultSignatureCard(email = "", staffName = ""): SignatureCard 
     email: SINGLE_LINE(email, 120),
     website: "kwetuconnectads.co.ke",
     location: "Kisumu Ndogo Road, Eldoret",
-    ctaLabel: "Book our Eldoret LED screen",
+    ctaLabel: "Book our Eldoret DOOH screen",
     ctaUrl: "https://kwetuconnectads.co.ke/book",
     showLogo: true,
   };

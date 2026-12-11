@@ -41,7 +41,7 @@ export default function Footer({ showCTA = true }: { showCTA?: boolean }) {
               <span className="text-brand-400">Global Reach.</span>
             </p>
             <p className="text-sm text-gray-400 mt-4 max-w-xs">
-              Eldoret&apos;s premier LED billboard advertising platform -
+              Eldoret&apos;s premier Digital Out-of-Home (DOOH) media owner -
               putting brands where they can&apos;t be ignored.
             </p>
           </div>

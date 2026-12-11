@@ -35,8 +35,10 @@ export type BookingSettings = {
   publicHolidays: string[];
 };
 
+export const VAT_RATE = 0.16;
+
 export const DEFAULT_SETTINGS: BookingSettings = {
-  kesPerSecond: 1,
+  kesPerSecond: 2,
   discountSteps: [
     { minPlays: 10000, percent: 30 },
     { minPlays: 5000, percent: 20 },
@@ -44,7 +46,7 @@ export const DEFAULT_SETTINGS: BookingSettings = {
   ],
   minOrderKes: 3000,
   secondsForSalePerHour: 2700,
-  maxPlaysPerAdvertiserPerHour: 20,
+  maxPlaysPerAdvertiserPerHour: 30,
   lengths: [5, 10, 15, 20, 30],
   howOften: [
     { plays: 1, label: "Once an hour" },
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: BookingSettings = {
     { plays: 6, label: "Every 10 minutes" },
     { plays: 10, label: "Every 6 minutes" },
     { plays: 20, label: "Every 3 minutes" },
+    { plays: 30, label: "Every 2 minutes" },
   ],
   screenHours: {
     0: { open: 6, close: 24 },

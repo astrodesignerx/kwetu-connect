@@ -46,6 +46,9 @@ describe("KCA conversation matching",() => {
     const relevant = match({ subject: "Updated artwork", text: "Here is the MP4 file.", addresses: ["david@example.com"], attachments: ["spot.mp4"] });
     expect(relevant.booking?.advertiserId).toBe(relevant.client?.advertiser.id);
     expect(relevant.bookingBy).toBe("advert");
+    // DOOH and pDOOH enquiries also count as advert context.
+    const dooh = match({ subject: "Eldoret DOOH inventory", text: "Interested in pDOOH availability.", addresses: ["david@example.com"] });
+    expect(dooh.bookingBy).toBe("advert");
   });
   it("supports pinning and dismissing a booking by hand", () => {
     const reference = data.bookings[0].reference;
@@ -72,7 +75,7 @@ describe("mail quote and manager brief",() => {
     const result=quickQuote(request,DEFAULT_SETTINGS);
     expect(result.result).toEqual(quote(request,DEFAULT_SETTINGS));
     expect(readAnswers(Object.fromEntries(new URLSearchParams(result.href.split("?")[1])),today,DEFAULT_SETTINGS)).toEqual(request);
-    if(result.result.ok) {expect(result.reply).toContain(result.result.plays.toLocaleString("en-GB"));expect(result.reply).toContain(result.result.priceKes.toLocaleString("en-GB"));}
+    if(result.result.ok) {expect(result.reply).toContain(result.result.plays.toLocaleString("en-GB"));expect(result.reply).toContain(result.result.priceKes.toLocaleString("en-GB"));expect(result.reply).toContain("ex-VAT");expect(result.reply).not.toContain("/book?");}
   });
   it("populates each manager section from the sample booking snapshot",() => {
     const brief=managerBrief(data,today);

@@ -5,8 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
+  Briefcase,
   BuildingOffice,
   CalendarCheck,
+  GlobeHemisphereEast,
   GraduationCap,
   ShoppingCart,
 } from "@phosphor-icons/react";
@@ -18,6 +20,8 @@ const categories = [
     Icon: ShoppingCart,
     pitch:
       "Weekly offers and footfall drivers, live at the junction drivers already watch.",
+    ctaHref: "/campaigns",
+    ctaText: "See it on screen",
   },
   {
     image: "/images/real-estate.webp",
@@ -25,6 +29,8 @@ const categories = [
     Icon: BuildingOffice,
     pitch:
       "Site launches and show-day pushes that stick with commuters on every pass.",
+    ctaHref: "/campaigns",
+    ctaText: "See it on screen",
   },
   {
     image: "/images/schools.webp",
@@ -32,6 +38,8 @@ const categories = [
     Icon: GraduationCap,
     pitch:
       "Intake and open-day campaigns parents see twice a day on the school run.",
+    ctaHref: "/campaigns",
+    ctaText: "See it on screen",
   },
   {
     image: "/images/events.webp",
@@ -39,6 +47,26 @@ const categories = [
     Icon: CalendarCheck,
     pitch:
       "Countdown hype that fills seats in the final week before the gates open.",
+    ctaHref: "/campaigns",
+    ctaText: "See it on screen",
+  },
+  {
+    image: "/images/about-hero.webp",
+    label: "Agencies & Media Buyers",
+    Icon: Briefcase,
+    pitch:
+      "Verified North Rift DOOH inventory with clear screen specs, invoicing, multi-creative rotation, and Proof-of-Play reporting.",
+    ctaHref: "/billboard",
+    ctaText: "View inventory specs",
+  },
+  {
+    image: "/images/billboard-landing.webp",
+    label: "pDOOH & Media Networks",
+    Icon: GlobeHemisphereEast,
+    pitch:
+      "Independent Kenyan DOOH supply in Eldoret for SSPs, DSPs, and regional media aggregators looking to expand beyond Nairobi and Mombasa.",
+    ctaHref: "/contact?type=partner",
+    ctaText: "Explore a partnership",
   },
 ];
 
@@ -122,10 +150,10 @@ export default function WhoWeWorkWith() {
               {current.pitch}
             </p>
             <Link
-              href="/campaigns"
+              href={current.ctaHref}
               className="group mt-5 inline-flex w-fit items-center gap-2 text-sm font-semibold text-black hover:text-brand-600 transition-colors no-underline"
             >
-              See it on screen
+              {current.ctaText}
               <ArrowRight
                 size={14}
                 className="group-hover:translate-x-0.5 transition-transform duration-200"

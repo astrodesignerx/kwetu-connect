@@ -14,6 +14,7 @@ import { buildQuery } from "@/lib/booking/answers";
 import StatusTag from "@/components/manage/StatusTag";
 import BookHeader from "@/components/workspace/BookHeader";
 import { scheduleLines } from "@/lib/booking/selection";
+import { PUBLIC_BOOKING_OPEN } from "@/lib/public-booking";
 import { replaceAdvert } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -96,7 +97,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </div>
         <KeepLink url={link} />
         <div className="pay-actions">
-          {canEdit ? <Link className="pay-ghost" href={`/book?${buildQuery(r)}&edit=${booking.reference}`}><PencilSimple size={15} aria-hidden="true" />Change the plan</Link>
+          {canEdit && PUBLIC_BOOKING_OPEN ? <Link className="pay-ghost" href={`/book?${buildQuery(r)}&edit=${booking.reference}`}><PencilSimple size={15} aria-hidden="true" />Change the plan</Link>
             : <a className="pay-ghost" href={whatsapp(`Hello KCA, I would like to change booking ${booking.reference}. ${link}`)} target="_blank" rel="noopener noreferrer"><PencilSimple size={15} aria-hidden="true" />Ask KCA to change it</a>}
           <a className="pay-ghost" href={whatsapp(message)} target="_blank" rel="noopener noreferrer"><WhatsappLogo size={15} aria-hidden="true" />Send on WhatsApp</a>
         </div>
