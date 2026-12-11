@@ -1,10 +1,11 @@
 "use server";
 import { createHash } from "node:crypto";
 import MailComposer from "nodemailer/lib/mail-composer";
+import type { ImapFlow } from "imapflow";
 import { requireStaff } from "@/lib/auth/server";
 import { listAccounts, loadAccount, ownedAccount, removeAccount, saveAccount, recordSync, mailboxPeople, staffDirectory, addMember, removeMember, renameAccount, type AccountView } from "@/lib/mail/accounts";
 import { connectionCandidates, detectMailbox } from "@/lib/mail/autoconfig";
-import { classify, explain, MAX_ATTACHMENT_BYTES, MailError, normaliseSubject, parseSource, pathOf, testImap, transporter, verifySmtp, withImap, type MailAccount, type Address, type MailboxInfo, type ParsedMessage } from "@/lib/mail/client";
+import { classify, explain, extractSnippet, MAX_ATTACHMENT_BYTES, MailError, normaliseSubject, parseSource, pathOf, testImap, transporter, verifySmtp, withImap, type MailAccount, type Address, type MailboxInfo, type ParsedMessage, type Special } from "@/lib/mail/client";
 import { saveDraft, listDrafts, deleteDraft, loadUploads, sendOnce, type DraftData } from "@/lib/mail/drafts";
 import { encryptSecret } from "@/lib/mail/crypto";
 import { moveMessages, undoMove, type MoveKind, type MoveReceipt } from "@/lib/mail/moves";
@@ -170,6 +171,101 @@ function hasAttachment(node: { disposition?: string; childNodes?: unknown[] } | 
   return (node.childNodes ?? []).some((n) => hasAttachment(n as { disposition?: string; childNodes?: unknown[] }));
 }
 
+async function fetchFolderPage(
+  c: ImapFlow,
+  accountEmail: string,
+  folder: string,
+  query: { unread?: boolean; flagged?: boolean; text?: string },
+  start: number,
+  size: number,
+): Promise<{ items: MessageRow[]; total: number }> {
+  const text = String(query.text ?? "").trim().slice(0, 200);
+  const lock = await c.getMailboxLock(folder);
+  try {
+    let range: string;
+    let byUid = false;
+    let total: number;
+    if (query.unread || query.flagged || text) {
+      const search: Record<string, unknown> = {};
+      if (query.unread) search.seen = false;
+      if (query.flagged) search.flagged = true;
+      if (text) search.or = [{ subject: text }, { from: text }, { body: text }];
+      const uids = ((await c.search(search, { uid: true })) || []).sort((a, b) => b - a);
+      total = uids.length;
+      const page = uids.slice(start, start + size);
+      if (!page.length) return { items: [], total };
+      range = page.join(",");
+      byUid = true;
+    } else {
+      const exists = (typeof c.mailbox === "object" ? c.mailbox.exists : 0) || 0;
+      total = exists;
+      const end = exists - start;
+      if (end < 1) return { items: [], total };
+      range = `${Math.max(1, end - size + 1)}:${end}`;
+    }
+    const items: MessageRow[] = [];
+    for await (const m of c.fetch(range, { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, source: { start: 0, maxLength: 4096 } }, { uid: byUid })) {
+      const from = m.envelope?.from?.[0];
+      const date = m.envelope?.date ?? (m.internalDate ? new Date(m.internalDate) : null);
+      const snippet = m.source ? extractSnippet(m.source) : "";
+      items.push({
+        snippet,
+        uid: m.uid, mailbox: folder,
+        from: { name: from?.name || "", address: from?.address || "" },
+        to: (m.envelope?.to ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })),
+        cc: (m.envelope?.cc ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })),
+        subject: m.envelope?.subject || "(no subject)",
+        date: date ? new Date(date).toISOString() : null,
+        seen: m.flags?.has("\\Seen") ?? false,
+        flagged: m.flags?.has("\\Flagged") ?? false,
+        answered: m.flags?.has("\\Answered") ?? false,
+        hasAttachments: hasAttachment(m.bodyStructure as never),
+        messageId: m.envelope?.messageId ?? null,
+        thread: 1,
+      });
+    }
+    items.sort((a, b) => b.uid - a.uid);
+    const counts = new Map<string, number>(), key = (i: MessageRow) => conversationKey(i.subject, partyOf(i, accountEmail));
+    for (const i of items) counts.set(key(i), (counts.get(key(i)) ?? 0) + 1);
+    for (const i of items) i.thread = counts.get(key(i)) ?? 1;
+    return { items, total };
+  } finally { lock.release(); }
+}
+
+/** Loads folders, inbox unread count and the first folder page in a single IMAP connection. */
+export async function mailBootstrap(accountId: string, preferredSpecial: Special = "inbox", query: ListQuery = {}, limit = 40) {
+  return run("bootstrap", async (me): Promise<{ boxes: MailboxInfo[]; unread: number; folder: string; items: MessageRow[]; total: number }> => {
+    const account = await loadAccount(me, String(accountId));
+    const text = String(query.text ?? "").trim().slice(0, 200);
+    const size = Math.min(60, Math.max(1, Math.floor(Number(limit) || 40)));
+    if (isDemoAccount(account)) {
+      const { boxes, unread } = demoFolders(account);
+      await recordSync(account.id, unread, null);
+      const folder = preferredSpecial === "starred" ? "__starred__" : (pathOf(boxes, preferredSpecial) ?? (preferredSpecial === "inbox" ? "INBOX" : ""));
+      const list = folder === "__starred__"
+        ? await starredMessages(account, text, !!query.unread, 0, size)
+        : folder
+          ? demoList(account, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, 0, size)
+          : { items: [], total: 0 };
+      return { boxes, unread, folder, ...list };
+    }
+    return withImap(account, async (c) => {
+      const boxes = classify(await c.list());
+      const inbox = pathOf(boxes, "inbox") ?? "INBOX";
+      const status = await c.status(inbox, { unseen: true });
+      const unread = status && typeof status === "object" ? status.unseen ?? 0 : 0;
+      await recordSync(account.id, unread, null);
+      const folder = preferredSpecial === "starred" ? "__starred__" : (pathOf(boxes, preferredSpecial) ?? (preferredSpecial === "inbox" ? "INBOX" : ""));
+      const list = folder === "__starred__"
+        ? await starredWithClient(c, boxes, text, !!query.unread, 0, size)
+        : folder
+          ? await fetchFolderPage(c, account.email, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, 0, size)
+          : { items: [], total: 0 };
+      return { boxes, unread, folder, ...list };
+    });
+  });
+}
+
 /** One page of a folder, newest first. A filter or search asks the server and pages through the matches. */
 export async function mailList(accountId: string, mailbox: string, query: ListQuery = {}, offset = 0, limit = 40) {
   return run("list", async (me): Promise<{ items: MessageRow[]; total: number }> => {
@@ -180,59 +276,7 @@ export async function mailList(accountId: string, mailbox: string, query: ListQu
     const size = Math.min(60, Math.max(1, Math.floor(Number(limit) || 40)));
     if (folder === "__starred__") return starredMessages(account, text, !!query.unread, start, size);
     if (isDemoAccount(account)) return demoList(account, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, start, size);
-    return withImap(account, async (c) => {
-      const lock = await c.getMailboxLock(folder);
-      try {
-        let range: string;
-        let byUid = false;
-        let total: number;
-        if (query.unread || query.flagged || text) {
-          const search: Record<string, unknown> = {};
-          if (query.unread) search.seen = false;
-          if (query.flagged) search.flagged = true;
-          if (text) search.or = [{ subject: text }, { from: text }, { body: text }];
-          const uids = ((await c.search(search, { uid: true })) || []).sort((a, b) => b - a);
-          total = uids.length;
-          const page = uids.slice(start, start + size);
-          if (!page.length) return { items: [], total };
-          range = page.join(",");
-          byUid = true;
-        } else {
-          const exists = (typeof c.mailbox === "object" ? c.mailbox.exists : 0) || 0;
-          total = exists;
-          const end = exists - start;
-          if (end < 1) return { items: [], total };
-          range = `${Math.max(1, end - size + 1)}:${end}`;
-        }
-        const items: MessageRow[] = [];
-        for await (const m of c.fetch(range, { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, source: { start: 0, maxLength: 4096 } }, { uid: byUid })) {
-          const from = m.envelope?.from?.[0];
-          const date = m.envelope?.date ?? (m.internalDate ? new Date(m.internalDate) : null);
-          let snippet = "";
-          if (m.source) try { snippet = (await parseSource(m.uid, m.source)).text.replace(/\s+/g, " ").trim().slice(0, 160); } catch {}
-          items.push({
-            snippet,
-            uid: m.uid, mailbox: folder,
-            from: { name: from?.name || "", address: from?.address || "" },
-            to: (m.envelope?.to ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })),
-            cc: (m.envelope?.cc ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })),
-            subject: m.envelope?.subject || "(no subject)",
-            date: date ? new Date(date).toISOString() : null,
-            seen: m.flags?.has("\\Seen") ?? false,
-            flagged: m.flags?.has("\\Flagged") ?? false,
-            answered: m.flags?.has("\\Answered") ?? false,
-            hasAttachments: hasAttachment(m.bodyStructure as never),
-            messageId: m.envelope?.messageId ?? null,
-            thread: 1,
-          });
-        }
-        items.sort((a, b) => b.uid - a.uid);
-        const counts = new Map<string, number>(), key = (i: MessageRow) => conversationKey(i.subject, partyOf(i, account.email));
-        for (const i of items) counts.set(key(i), (counts.get(key(i)) ?? 0) + 1);
-        for (const i of items) i.thread = counts.get(key(i)) ?? 1;
-        return { items, total };
-      } finally { lock.release(); }
-    });
+    return withImap(account, (c) => fetchFolderPage(c, account.email, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, start, size));
   });
 }
 
@@ -243,7 +287,7 @@ export interface ThreadMessage extends ParsedMessage { mailbox: string; seen: bo
  * this folder and in Sent, so your own replies read in order. The opened message is marked as read.
  */
 /** Reads a conversation. Opening it marks the message read, unless `peek` is set for reading ahead of the person. */
-export async function mailThread(accountId: string, mailbox: string, uid: number, subject: string, peek = false) {
+export async function mailThread(accountId: string, mailbox: string, uid: number, subject: string, peek = false, sentPath?: string | null) {
   return run("thread", async (me): Promise<ThreadMessage[]> => {
     const account = await loadAccount(me, String(accountId));
     const folder = folderOk(mailbox);
@@ -252,10 +296,18 @@ export async function mailThread(accountId: string, mailbox: string, uid: number
     const markRead = peek !== true;
     if (isDemoAccount(account)) return demoThread(account, folder, opened, key, markRead);
     return withImap(account, async (c) => {
-      const boxes = classify(await c.list().catch(() => []));
-      const sent = pathOf(boxes, "sent");
-      const out: ThreadMessage[] = [];
-      for (const path of sent && sent !== folder ? [folder, sent] : [folder]) {
+      const sent = sentPath !== undefined ? (sentPath ? folderOk(sentPath) : undefined) : pathOf(classify(await c.list().catch(() => [])), "sent");
+      const foldersToCheck = sent && sent !== folder ? [folder, sent] : [folder];
+      type EnvelopeCandidate = {
+        uid: number; mailbox: string; subject: string; date: string | null;
+        from: Address[]; to: Address[]; cc: Address[];
+        messageId: string | null; inReplyTo: string | null; references: string[];
+        seen: boolean; flagged: boolean;
+      };
+      const addrList = (list: { name?: string; address?: string }[] | undefined): Address[] =>
+        (list ?? []).map((a) => ({ name: a.name ?? "", address: a.address ?? "" }));
+      const candidates: EnvelopeCandidate[] = [];
+      for (const path of foldersToCheck) {
         const lock = await c.getMailboxLock(path);
         try {
           const found = key ? ((await c.search({ subject: key }, { uid: true })) || []) : [];
@@ -264,28 +316,73 @@ export async function mailThread(accountId: string, mailbox: string, uid: number
             ? [opened, ...recent.filter((u) => u !== opened).slice(0, 29)]
             : recent.slice(0, 30);
           if (!uids.length) continue;
+          for await (const m of c.fetch(uids.join(","), { uid: true, envelope: true, flags: true }, { uid: true })) {
+            const env = m.envelope;
+            const isOpened = path === folder && m.uid === opened;
+            const rowSubject = env?.subject ?? "(no subject)";
+            if (!isOpened && normaliseSubject(rowSubject) !== key) continue;
+            const parsedDate = env?.date ? new Date(env.date) : null;
+            candidates.push({
+              uid: m.uid,
+              mailbox: path,
+              subject: rowSubject,
+              date: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null,
+              from: addrList(env?.from),
+              to: addrList(env?.to),
+              cc: addrList(env?.cc),
+              messageId: env?.messageId ?? null,
+              inReplyTo: env?.inReplyTo ?? null,
+              references: [],
+              seen: (isOpened && markRead) || (m.flags?.has("\\Seen") ?? false),
+              flagged: m.flags?.has("\\Flagged") ?? false,
+            });
+          }
+        } finally { lock.release(); }
+      }
+      const openedCandidate = candidates.find((m) => m.mailbox === folder && m.uid === opened);
+      if (!openedCandidate) throw new MailError("That message is no longer there.");
+      const conversation = sameConversation(openedCandidate, candidates, account.email);
+      const newest = (a: EnvelopeCandidate, b: EnvelopeCandidate) => (b.date ?? "").localeCompare(a.date ?? "") || b.uid - a.uid;
+      const keep = (path: string) => {
+        const rows = conversation.filter((m) => m.mailbox === path);
+        return path === folder ? [openedCandidate, ...rows.filter((m) => m.uid !== opened).sort(newest).slice(0, 11)] : rows.sort(newest).slice(0, 12);
+      };
+      const keptCandidates = sent && sent !== folder ? [...keep(folder), ...keep(sent)] : keep(folder);
+      const wantedByFolder = new Map<string, number[]>();
+      for (const item of keptCandidates) {
+        const list = wantedByFolder.get(item.mailbox) ?? [];
+        if (!list.includes(item.uid)) list.push(item.uid);
+        wantedByFolder.set(item.mailbox, list);
+      }
+      const rawMessages: { mailbox: string; uid: number; source: Buffer; seen: boolean; flagged: boolean }[] = [];
+      for (const [path, uids] of wantedByFolder) {
+        if (!uids.length) continue;
+        const lock = await c.getMailboxLock(path);
+        try {
           for await (const m of c.fetch(uids.join(","), { uid: true, flags: true, source: true }, { uid: true })) {
             if (!m.source) continue;
             const isOpened = path === folder && m.uid === opened;
-            try {
-              const parsed = await parseSource(m.uid, m.source);
-              if (!isOpened && normaliseSubject(parsed.subject) !== key) continue;
-              out.push({ ...parsed, mailbox: path, seen: (isOpened && markRead) || (m.flags?.has("\\Seen") ?? false), flagged: m.flags?.has("\\Flagged") ?? false });
-            } catch { /* One message that will not parse is left out. */ }
+            rawMessages.push({
+              mailbox: path,
+              uid: m.uid,
+              source: m.source,
+              seen: (isOpened && markRead) || (m.flags?.has("\\Seen") ?? false),
+              flagged: m.flags?.has("\\Flagged") ?? false,
+            });
           }
           if (path === folder && markRead) await c.messageFlagsAdd(String(opened), ["\\Seen"], { uid: true }).catch(() => undefined);
         } finally { lock.release(); }
       }
+      const parsed = await Promise.all(rawMessages.map(async (m): Promise<ThreadMessage | null> => {
+        try {
+          const msg = await parseSource(m.uid, m.source);
+          return { ...msg, mailbox: m.mailbox, seen: m.seen, flagged: m.flagged };
+        } catch { /* One message that will not parse is left out. */ return null; }
+      }));
+      const out = parsed.filter((m): m is ThreadMessage => m !== null);
       const openedMessage = out.find((m) => m.mailbox === folder && m.uid === opened);
       if (!openedMessage) throw new MailError("That message is no longer there.");
-      const conversation = sameConversation(openedMessage, out, account.email);
-      const newest = (a: ThreadMessage, b: ThreadMessage) => (b.date ?? "").localeCompare(a.date ?? "") || b.uid - a.uid;
-      const keep = (path: string) => {
-        const rows = conversation.filter((m) => m.mailbox === path);
-        return path === folder ? [openedMessage, ...rows.filter((m) => m.uid !== opened).sort(newest).slice(0, 11)] : rows.sort(newest).slice(0, 12);
-      };
-      const kept = sent && sent !== folder ? [...keep(folder), ...keep(sent)] : keep(folder);
-      return kept.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.uid - b.uid);
+      return out.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.uid - b.uid);
     });
   });
 }
@@ -355,7 +452,19 @@ export interface SendInput {
 }
 
 const htmlToText = (html: string) =>
-  html.replace(/<(br|\/p|\/div|\/h[1-6]|\/li)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\n{3,}/g, "\n\n").trim();
+  html
+    .replace(/<(br|\/p|\/div|\/h[1-6]|\/li|\/tr)>/gi, "\n")
+    .replace(/<\/(td|th)>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 export async function mailSend(input: SendInput) {
   return run("send", async (me) => {
@@ -431,31 +540,33 @@ export async function mailUnreadCount() {
   return run("read unread count", async (me) => (await listAccounts(me)).reduce((n, a) => n + (a.last_unread_count ?? 0), 0));
 }
 
+async function starredWithClient(client: ImapFlow, boxes: MailboxInfo[], text: string, unread: boolean, offset: number, size: number) {
+  const items: MessageRow[] = [];
+  let total = 0;
+  for (const box of boxes.filter((b) => b.special !== "starred")) {
+    const lock = await client.getMailboxLock(box.path);
+    try {
+      const query: Record<string, unknown> = { flagged: true };
+      if (unread) query.seen = false;
+      if (text) query.or = [{ subject: text }, { from: text }, { body: text }];
+      const matches = (await client.search(query, { uid: true }) || []).sort((a, b) => b - a);
+      total += matches.length;
+      if (!matches.length) continue;
+      for await (const m of client.fetch(matches.slice(0, offset + size).join(","), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true }, { uid: true })) {
+        const from = m.envelope?.from?.[0];
+        const date = m.envelope?.date ?? m.internalDate;
+        items.push({ uid: m.uid, mailbox: box.path, from: { name: from?.name || "", address: from?.address || "" }, to: (m.envelope?.to ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })), subject: m.envelope?.subject || "(no subject)", date: date ? new Date(date).toISOString() : null, seen: m.flags?.has("\\Seen") ?? false, flagged: true, answered: m.flags?.has("\\Answered") ?? false, hasAttachments: hasAttachment(m.bodyStructure as never), messageId: m.envelope?.messageId ?? null, thread: 1 });
+      }
+    } finally { lock.release(); }
+  }
+  items.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  return { items: items.slice(offset, offset + size), total };
+}
+
 async function starredMessages(account: MailAccount, text: string, unread: boolean, offset: number, size: number) {
   if (isDemoAccount(account)) {
     const items = demoFolders(account).boxes.flatMap((box) => demoList(account, box.path, { flagged: true, text, unread }, 0, 1000).items).sort((a,b) => (b.date ?? "").localeCompare(a.date ?? ""));
     return { items: items.slice(offset, offset + size), total: items.length };
   }
-  return withImap(account, async (client) => {
-    const items: MessageRow[] = [];
-    let total = 0;
-    for (const box of classify(await client.list()).filter((b) => b.special !== "starred")) {
-      const lock = await client.getMailboxLock(box.path);
-      try {
-        const query: Record<string, unknown> = { flagged: true };
-        if (unread) query.seen = false;
-        if (text) query.or = [{ subject: text }, { from: text }, { body: text }];
-        const matches = (await client.search(query, { uid: true }) || []).sort((a,b) => b-a);
-        total += matches.length;
-        if (!matches.length) continue;
-        for await (const m of client.fetch(matches.slice(0, offset + size).join(","), { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true }, { uid: true })) {
-          const from = m.envelope?.from?.[0];
-          const date = m.envelope?.date ?? m.internalDate;
-          items.push({ uid: m.uid, mailbox: box.path, from: { name: from?.name || "", address: from?.address || "" }, to: (m.envelope?.to ?? []).map((a) => ({ name: a.name || "", address: a.address || "" })), subject: m.envelope?.subject || "(no subject)", date: date ? new Date(date).toISOString() : null, seen: m.flags?.has("\\Seen") ?? false, flagged: true, answered: m.flags?.has("\\Answered") ?? false, hasAttachments: hasAttachment(m.bodyStructure as never), messageId: m.envelope?.messageId ?? null, thread: 1 });
-        }
-      } finally { lock.release(); }
-    }
-    items.sort((a,b) => (b.date ?? "").localeCompare(a.date ?? ""));
-    return { items: items.slice(offset, offset + size), total };
-  });
+  return withImap(account, async (client) => starredWithClient(client, classify(await client.list()), text, unread, offset, size));
 }

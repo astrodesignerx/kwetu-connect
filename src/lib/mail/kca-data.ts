@@ -12,6 +12,8 @@ export type ThreadMeta = {
   snoozed_until?: string | null; snoozed_by?: string | null;
   /** Listed under "No reply yet" from remind_at unless the other party writes after remind_since (migration 0009). */
   remind_at?: string | null; remind_since?: string | null; remind_by?: string | null;
+  /** Manually pinned booking reference ("KCA-..."), empty string when explicitly dismissed, or null for automatic (migration 0010). */
+  booking_reference?: string | null; booking_tagged_by?: string | null; booking_tagged_at?: string | null;
 };
 export type ClientNote = { advertiser_email: string; note: string; updated_by: string | null; updated_at: string };
 export const STARTER_REPLIES = [
@@ -21,26 +23,28 @@ export const STARTER_REPLIES = [
   ["Advert needs changes", "Your advert needs a few changes before it can go on screen. Please check the review notes on your booking page and send an updated file."],
   ["New price", "Thank you for your enquiry. We can price the dates, advert length and number of plays you need. Please share your preferred plan, or use our booking page to see the price."],
 ] as const;
-type Memory = { templates: Map<string, Template>; meta: Map<string, ThreadMeta>; notes: Map<string, ClientNote>; links: Map<string, ClientLink>; signatures: Map<string, string> };
+type Memory = { templates: Map<string, Template>; meta: Map<string, ThreadMeta>; notes: Map<string, ClientNote>; links: Map<string, ClientLink>; signatures: Map<string, string>; personalSignatures?: Map<string, string> };
 const shared = globalThis as typeof globalThis & { kcaMailBusiness?: Memory };
 function memory(): Memory {
-  return shared.kcaMailBusiness ??= { templates: new Map(STARTER_REPLIES.map(([name, body], i) => { const id = `starter-${i}`; return [id, { id, name, body, sort_order: i, created_by: null }]; })), meta: new Map(), notes: new Map(), links: new Map(), signatures: new Map() };
+  return shared.kcaMailBusiness ??= { templates: new Map(STARTER_REPLIES.map(([name, body], i) => { const id = `starter-${i}`; return [id, { id, name, body, sort_order: i, created_by: null }]; })), meta: new Map(), notes: new Map(), links: new Map(), signatures: new Map(), personalSignatures: new Map() };
 }
 const fail = () => new MailError("Mail workspace data could not be saved or loaded. Check that migration 0007 is available, then try again.");
 const fail9 = (what: string) => new MailError(`${what} could not be saved. Check that migration 0009 is applied, then try again.`);
+const fail10 = (what: string) => new MailError(`${what} could not be saved. Check that migration 0010 is applied, then try again.`);
+const fail11 = (what: string) => new MailError(`${what} could not be saved. Check that migration 0011 is applied, then try again.`);
 /** A conversation as the workspace stores it. Without a party the key is the subject alone, as before. */
 function keyOf(subject: string, party?: string) {
   if (typeof subject !== "string" || !subject.trim() || subject.length > 500 || (party !== undefined && (typeof party !== "string" || party.length > 254))) throw new MailError("Choose a conversation.");
   return conversationKey(subject, party ?? "");
 }
-async function patchMeta(accountId: string, key: string, patch: Partial<ThreadMeta>, what: string): Promise<ThreadMeta> {
+async function patchMeta(accountId: string, key: string, patch: Partial<ThreadMeta>, what: string, onError: (w: string) => MailError = fail9): Promise<ThreadMeta> {
   const row = { mailbox_id: accountId, thread_key: key, ...patch, updated_at: new Date().toISOString() };
   if (mailMemoryMode()) {
     const value = { assigned_email: null, ...memory().meta.get(`${accountId}:${key}`), ...row } as ThreadMeta;
     memory().meta.set(`${accountId}:${key}`, value); return structuredClone(value);
   }
   const { data, error } = await mailDb().from("mail_thread_meta").upsert(row, { onConflict: "mailbox_id,thread_key" }).select("*").single();
-  if (error) throw fail9(what); return data as ThreadMeta;
+  if (error) throw onError(what); return data as ThreadMeta;
 }
 export async function listTemplates(): Promise<Template[]> {
   if (mailMemoryMode()) return structuredClone([...memory().templates.values()].sort((a,b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)));
@@ -129,6 +133,21 @@ export async function remindThread(me: string, accountId: string, subject: strin
   if (when && !party) throw new MailError("A reminder needs a recipient outside this mailbox.");
   return patchMeta(accountId, keyOf(subject, party), { remind_at: when?.toISOString() ?? null, remind_since: when ? new Date(since).toISOString() : null, remind_by: when ? emailKey(me) : null }, "The reminder");
 }
+/** Pins a booking reference ("KCA-...") to a thread, dismisses autodetect (""), or resets to automatic (null). */
+export async function tagThreadBooking(me: string, accountId: string, subject: string, party: string, bookingReference: string | null) {
+  await loadAccount(me, accountId);
+  let ref: string | null = null;
+  if (bookingReference !== null) {
+    const clean = String(bookingReference).trim().toUpperCase();
+    if (clean === "") ref = "";
+    else if (!/^KCA-[A-Z0-9]{1,58}$/.test(clean)) throw new MailError("Choose a booking from the manager.");
+    else ref = clean;
+  }
+  const patch: Partial<ThreadMeta> = ref === null
+    ? { booking_reference: null, booking_tagged_by: null, booking_tagged_at: null }
+    : { booking_reference: ref, booking_tagged_by: emailKey(me), booking_tagged_at: new Date().toISOString() };
+  return patchMeta(accountId, keyOf(subject, party), patch, "The booking tag", fail10);
+}
 
 /* Sender addresses linked to booking clients by hand (migration 0009). */
 export async function listLinks(): Promise<ClientLink[]> {
@@ -152,13 +171,35 @@ export async function linkClient(me: string, sender: string, clientId: string | 
   return row;
 }
 
-/* One signature per mailbox, shared by everyone who answers it (migration 0009). */
-export async function readSignature(me: string, accountId: string): Promise<string> {
-  await loadAccount(me, accountId);
+/* One signature per mailbox, with optional per-staff overrides on shared addresses (migrations 0009 and 0011). */
+async function readMailboxSignature(accountId: string): Promise<string> {
   if (mailMemoryMode()) return memory().signatures.get(accountId) ?? "";
   const { data, error } = await mailDb().from("staff_mailboxes").select("signature").eq("id", accountId).maybeSingle();
   if (error) throw new MailError("The signature could not be loaded. Check migration 0009.");
   return (data as { signature?: string } | null)?.signature ?? "";
+}
+async function readPersonalSignature(me: string, accountId: string): Promise<{ value: string; supported: boolean }> {
+  const actor = emailKey(me);
+  if (mailMemoryMode()) return { value: (memory().personalSignatures ??= new Map()).get(`${accountId}:${actor}`) ?? "", supported: true };
+  const { data, error } = await mailDb().from("mail_member_signatures").select("signature").eq("mailbox_id", accountId).eq("staff_email", actor).maybeSingle();
+  if (error) return { value: "", supported: false };
+  return { value: (data as { signature?: string } | null)?.signature ?? "", supported: true };
+}
+export async function readSignature(me: string, accountId: string): Promise<string> {
+  await loadAccount(me, accountId);
+  const personal = await readPersonalSignature(me, accountId);
+  if (personal.value.trim()) return personal.value;
+  return readMailboxSignature(accountId);
+}
+export async function readSignatureSettings(me: string, accountId: string): Promise<{ mailbox: string; personal: string; canEditMailbox: boolean; personalSupported: boolean }> {
+  const account = await loadAccount(me, accountId);
+  const [mailbox, personal] = await Promise.all([readMailboxSignature(accountId), readPersonalSignature(me, accountId)]);
+  return {
+    mailbox,
+    personal: personal.value,
+    canEditMailbox: account.owner_email === emailKey(me),
+    personalSupported: personal.supported,
+  };
 }
 export async function saveSignature(me: string, accountId: string, text: string) {
   const account = await loadAccount(me, accountId);
@@ -168,5 +209,26 @@ export async function saveSignature(me: string, accountId: string, text: string)
   if (mailMemoryMode()) { memory().signatures.set(accountId, clean); return clean; }
   const { error } = await mailDb().from("staff_mailboxes").update({ signature: clean }).eq("id", accountId).eq("owner_email", emailKey(me));
   if (error) throw fail9("The signature");
+  return clean;
+}
+export async function savePersonalSignature(me: string, accountId: string, text: string): Promise<string> {
+  await loadAccount(me, accountId);
+  const actor = emailKey(me);
+  const clean = String(text ?? "").replace(/\r\n/g, "\n").trim();
+  if (clean.length > 2000) throw new MailError("Keep the signature under 2,000 characters.");
+  const key = `${accountId}:${actor}`;
+  if (mailMemoryMode()) {
+    const store = (memory().personalSignatures ??= new Map());
+    if (clean) store.set(key, clean);
+    else store.delete(key);
+    return clean;
+  }
+  if (!clean) {
+    const { error } = await mailDb().from("mail_member_signatures").delete().eq("mailbox_id", accountId).eq("staff_email", actor);
+    if (error) throw fail11("The personal signature");
+    return "";
+  }
+  const { error } = await mailDb().from("mail_member_signatures").upsert({ mailbox_id: accountId, staff_email: actor, signature: clean, updated_at: new Date().toISOString() }, { onConflict: "mailbox_id,staff_email" });
+  if (error) throw fail11("The personal signature");
   return clean;
 }

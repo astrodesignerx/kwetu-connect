@@ -3,6 +3,8 @@ import { listAccounts, type AccountView } from "@/lib/mail/accounts";
 import { encryptionConfigured } from "@/lib/mail/crypto";
 import { mailDemoEnabled } from "@/lib/mail/demo";
 import { seedDemoMailboxes } from "@/lib/mail/demo-sharing";
+import { listDrafts, type SavedDraft } from "@/lib/mail/drafts";
+import { loadMailWorkspace, type MailWorkspaceData } from "@/lib/mail/workspace";
 import { readMailHref } from "@/components/mail/mail-url";
 import MailDesk from "@/components/mail/MailDesk";
 
@@ -28,5 +30,15 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   </section>;
   // The address names the view, mailbox and open conversation, so a reload or shared link lands in the same place.
   const at = readMailHref(params, accounts.map((a) => a.id));
-  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={at.search} initialLocation={at} />;
+  let initialWorkspace: MailWorkspaceData | null = null;
+  let initialDrafts: SavedDraft[] | null = null;
+  if (at.accountId) {
+    const [ws, dr] = await Promise.allSettled([
+      loadMailWorkspace(staff.email, at.accountId),
+      listDrafts(staff.email, at.accountId),
+    ]);
+    if (ws.status === "fulfilled") initialWorkspace = ws.value;
+    if (dr.status === "fulfilled") initialDrafts = dr.value;
+  }
+  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={at.search} initialLocation={at} initialWorkspace={initialWorkspace} initialDrafts={initialDrafts} />;
 }

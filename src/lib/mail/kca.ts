@@ -41,8 +41,12 @@ export function sameConversation<T extends Linkable>(opened: T, messages: T[], m
 }
 export type ClientLink = { sender_email: string; client_id: string; linked_by: string | null; linked_at: string };
 export type Client = { id: string; advertiser: Advertiser; emails: string[]; bookings: Booking[]; linked?: string[] };
-export type MatchInput = { subject: string; text?: string; html?: string | null; addresses: string[] };
-export type Match = { client: Client | null; booking: Booking | null; by: "reference" | "email" | null; unknownReference?: string };
+export type MatchInput = { subject: string; text?: string; html?: string | null; addresses: string[]; attachments?: string[]; manualRef?: string | null };
+export type Match = { client: Client | null; booking: Booking | null; by: "manual" | "reference" | "email" | null; bookingBy: "manual" | "reference" | "advert" | null; dismissed?: boolean; unknownReference?: string };
+
+const AUTOMATED_SENDER = /^(no-?reply|noreply|do-?not-?reply|mailer-daemon|notifications?|alerts?|postmaster|cpanel|service|bounce)@/i;
+const ADVERT_KEYWORD = /\b(advert|adverts|advertising|billboard|led\s+screen|screen\s+run|screen|kisumu\s+ndogo|campaign|booking|quote|quotation|slot|slots|plays|on[\s-]?air|artwork|creative|video\s+ad|mp4|m-?pesa|mpesa|payment|deposit|invoice|receipt|schedule)\b/i;
+const ADVERT_MEDIA = /\.(mp4|png|jpe?g|webp)$/i;
 
 export function clientsFrom(data: MailDirectory, links: ClientLink[] = []): Client[] {
   const groups = new Map<string, Client>();
@@ -63,20 +67,58 @@ export function clientsFrom(data: MailDirectory, links: ClientLink[] = []): Clie
 }
 
 /** Build once per directory load, then reuse for every row and full conversation. */
-export function matchIndex(data: MailDirectory, links: ClientLink[] = []) {
+export function matchIndex(data: MailDirectory, links: ClientLink[] = [], excludeEmails: Iterable<string> = []) {
   const clients = clientsFrom(data, links);
+  const excluded = new Set([...excludeEmails].map(emailKey).filter(Boolean));
   const byEmail = new Map(clients.flatMap((c) => c.emails.map((email) => [email, c] as const)));
   const byRef = new Map(clients.flatMap((c) => c.bookings.map((b) => [b.reference.toUpperCase(), { client: c, booking: b }] as const)));
-  return (input: MatchInput): Match => {
-    const refs = [...`${input.subject}\n${input.text ?? ""}\n${(input.html ?? "").replace(/<[^>]*>/g, " ")}`.matchAll(/\bKCA-[A-Z0-9]+\b/gi)].map((m) => m[0].toUpperCase());
-    for (const ref of refs) { const hit = byRef.get(ref); if (hit) return { ...hit, by: "reference" }; }
-    // An explicit unknown reference must not silently select an unrelated booking by email.
-    if (refs.length) return { client: null, booking: null, by: null, unknownReference: refs[0] };
-    for (const email of input.addresses) {
-      const client = byEmail.get(emailKey(email));
-      if (client) return { client, booking: client.bookings.find((b) => !["Finished", "Cancelled"].includes(b.status)) ?? client.bookings[0] ?? null, by: "email" };
+  const advertsByBooking = new Map<string, string[]>();
+  for (const ad of data.adverts) {
+    if (!ad.fileName) continue;
+    const list = advertsByBooking.get(ad.bookingId) ?? [];
+    list.push(ad.fileName.toLowerCase());
+    advertsByBooking.set(ad.bookingId, list);
+  }
+  const externalClient = (addresses: string[]) => {
+    for (const raw of addresses) {
+      const email = emailKey(raw);
+      if (!email || excluded.has(email) || AUTOMATED_SENDER.test(email)) continue;
+      const client = byEmail.get(email);
+      if (client) return client;
     }
-    return { client: null, booking: null, by: null };
+    return null;
+  };
+  const advertBooking = (client: Client, haystack: string, attachments: string[]) => {
+    const lowerHaystack = haystack.toLowerCase();
+    const lowerFiles = attachments.map((f) => f.toLowerCase());
+    for (const b of client.bookings) {
+      const files = advertsByBooking.get(b.id) ?? [];
+      if (files.some((name) => name.length >= 5 && (lowerFiles.includes(name) || lowerHaystack.includes(name)))) return b;
+    }
+    if (attachments.some((f) => ADVERT_MEDIA.test(f)) || ADVERT_KEYWORD.test(haystack)) {
+      return client.bookings.find((b) => !["Finished", "Cancelled"].includes(b.status)) ?? client.bookings[0] ?? null;
+    }
+    return null;
+  };
+  return (input: MatchInput): Match => {
+    const strippedHtml = (input.html ?? "").replace(/<[^>]*>/g, " ");
+    const haystack = `${input.subject}\n${input.text ?? ""}\n${strippedHtml}`;
+    const attachments = input.attachments ?? [];
+    if (input.manualRef === "") {
+      return { client: externalClient(input.addresses), booking: null, by: null, bookingBy: null, dismissed: true };
+    }
+    if (typeof input.manualRef === "string" && input.manualRef.trim()) {
+      const hit = byRef.get(input.manualRef.trim().toUpperCase());
+      if (hit) return { ...hit, by: "manual", bookingBy: "manual" };
+    }
+    const refs = [...haystack.matchAll(/\bKCA-[A-Z0-9]+\b/gi)].map((m) => m[0].toUpperCase());
+    for (const ref of refs) { const hit = byRef.get(ref); if (hit) return { ...hit, by: "reference", bookingBy: "reference" }; }
+    // An explicit unknown reference must not silently select an unrelated booking by email.
+    if (refs.length) return { client: null, booking: null, by: null, bookingBy: null, unknownReference: refs[0] };
+    const client = externalClient(input.addresses);
+    if (!client) return { client: null, booking: null, by: null, bookingBy: null };
+    const booking = advertBooking(client, haystack, attachments);
+    return { client, booking, by: "email", bookingBy: booking ? "advert" : null };
   };
 }
 

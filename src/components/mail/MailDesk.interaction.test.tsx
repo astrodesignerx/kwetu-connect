@@ -3,16 +3,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import MailDesk from "./MailDesk";
-import { mailDrafts, mailFolders, mailList, mailMove, mailStatus, mailThread } from "@/app/mail/actions";
-import { mailAssigned, mailFollowUps, mailSnoozed, mailWaiting, mailWorkspace } from "@/app/mail/kca-actions";
+import { mailDrafts, mailFolders, mailList, mailMove, mailSaveDraft, mailStatus, mailThread } from "@/app/mail/actions";
+import { mailAssigned, mailFollowUps, mailSnoozed, mailTagBooking, mailWaiting, mailWorkspace } from "@/app/mail/kca-actions";
+import { DEFAULT_SETTINGS } from "@/lib/booking/settings";
 import { conversationKey } from "@/lib/mail/kca";
 import type { MessageRow } from "@/app/mail/actions";
 
 vi.mock("@/app/mail/actions", () => ({
-  mailAct:vi.fn(), mailDeleteDraft:vi.fn(), mailDrafts:vi.fn(), mailFolders:vi.fn(), mailList:vi.fn(), mailMove:vi.fn(), mailSaveDraft:vi.fn(), mailStatus:vi.fn(), mailThread:vi.fn(), mailUndoMove:vi.fn(),
+  mailAct:vi.fn(), mailBootstrap:undefined, mailDeleteDraft:vi.fn(), mailDrafts:vi.fn(), mailFolders:vi.fn(), mailList:vi.fn(), mailMove:vi.fn(), mailSaveDraft:vi.fn(), mailStatus:vi.fn(), mailThread:vi.fn(), mailUndoMove:vi.fn(),
 }));
 vi.mock("@/app/mail/kca-actions", () => ({
-  mailAssigned:vi.fn(), mailDone:vi.fn(), mailSnoozed:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSnooze:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
+  mailAssigned:vi.fn(), mailBriefing:undefined, mailDone:vi.fn(), mailSnoozed:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSavePersonalSignature:vi.fn(), mailSaveSignature:vi.fn(), mailSignatureSettings:vi.fn(), mailSnooze:vi.fn(), mailTagBooking:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
 }));
 vi.mock("@/app/manage/auth-actions", () => ({ signOut:vi.fn(), signOutOfMail:vi.fn() }));
 
@@ -54,11 +55,10 @@ it("drops a late page after a mailbox switch and hides rows while the new list l
   });
   await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
   await act(async ()=>host.querySelector<HTMLButtonElement>(".mail-more")!.click());
-  const select = host.querySelector<HTMLSelectElement>('select[aria-label="Mailbox"]')!;
-  await act(async ()=>{
-    select.value="two";
-    select.dispatchEvent(new Event("change", {bubbles:true}));
-  });
+  const trigger = host.querySelector<HTMLElement>('.mb-trigger')!;
+  await act(async ()=>{ trigger.click(); });
+  const twoOption = Array.from(host.querySelectorAll<HTMLButtonElement>('.mb-dropdown [role="menuitemradio"]')).find((b)=>b.textContent?.includes("two"))!;
+  await act(async ()=>{ twoOption.click(); });
   expect(host.querySelector(".row-main")).toBeNull();
   await act(async ()=>inbox.resolve({ok:true, data:{items:[message("Second mailbox")], total:1}}));
   await act(async ()=>older.resolve({ok:true, data:{items:[message("Old page",2)], total:2}}));
@@ -140,4 +140,96 @@ it("does not call the inbox clear while the first check is still running", async
   expect(brief).not.toContain("Nobody is waiting");
   expect(brief).not.toContain("all caught up");
   expect(host.querySelectorAll(".brief .stat-skel").length).toBeGreaterThan(0);
+});
+
+it("hides quick-reply chips while keeping Templates in the sidebar", async () => {
+  const row = message("Quote request", 1);
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[row], total:1}});
+  vi.mocked(mailThread).mockResolvedValue({ok:true, data:[{
+    ...row, from:[{name:"Ada", address:"ada@example.test"}], to:[{name:"One", address:"one@example.test"}],
+    cc:[], references:[], inReplyTo:null, attachments:[], html:null, text:"Please quote",
+  }]});
+  vi.mocked(mailWorkspace).mockResolvedValue({ok:true, data:{
+    me:"one@example.test", today:"2026-11-30", directory:null, notes:[], meta:[], people:[], links:[], signature:"", errors:[],
+    templates:[{id:"t1", name:"Advert approved", body:"Approved.", sort_order:0, created_by:null}],
+  }});
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  expect(Array.from(host.querySelectorAll<HTMLButtonElement>(".rail-item")).some((b)=>b.textContent?.includes("Templates"))).toBe(true);
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".row-main")!.click());
+  expect(host.querySelector(".dock-pills")).toBeNull();
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
+  expect(host.querySelector(".qr-row")).toBeNull();
+});
+
+it("keeps multiple minimised pop-out drafts across thread switches and restores each independently", async () => {
+  const first = message("First screen quote", 1), second = message("Second screen quote", 2);
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[first, second], total:2}});
+  vi.mocked(mailThread).mockImplementation(async (_id, _box, uid) => {
+    const row = uid === 1 ? first : second;
+    return {ok:true, data:[{
+      ...row, from:[{name:"Ada", address:"ada@example.test"}], to:[{name:"One", address:"one@example.test"}],
+      cc:[], references:[], inReplyTo:null, attachments:[], html:null, text:"Hello",
+    }]};
+  });
+  vi.mocked(mailSaveDraft).mockImplementation(async (id, mailbox_id, version, data) => ({
+    ok:true, data:{id, owner_email:"one@example.test", mailbox_id, data, row_version:version+1, created_at:"2026-11-30T08:00:00.000Z", updated_at:"2026-11-30T08:00:00.000Z", send_state:"draft", send_hash:null},
+  }));
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[0].click());
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
+  expect(host.querySelector(".compose-pop.compose-win-floating")).not.toBeNull();
+  await act(async ()=>host.querySelector<HTMLButtonElement>('.compose-pop button[aria-label="Minimise"]')!.click());
+  expect(host.querySelectorAll(".compose-tray .compose-tab")).toHaveLength(1);
+  expect(host.querySelector(".compose-pop")?.hasAttribute("hidden")).toBe(true);
+
+  await act(async ()=>host.querySelectorAll<HTMLButtonElement>(".row-main")[1].click());
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".dock-closed")!.click());
+  const visiblePop = Array.from(host.querySelectorAll<HTMLElement>(".compose-pop")).find((el)=>!el.hasAttribute("hidden"))!;
+  await act(async ()=>visiblePop.querySelector<HTMLButtonElement>('button[aria-label="Minimise"]')!.click());
+  const tabs = host.querySelectorAll<HTMLButtonElement>(".compose-tray .compose-tab-open");
+  expect(tabs).toHaveLength(2);
+  expect(tabs[0].textContent).toContain("First screen quote");
+  expect(tabs[1].textContent).toContain("Second screen quote");
+
+  await act(async ()=>tabs[0].click());
+  expect(host.querySelectorAll(".compose-tray .compose-tab")).toHaveLength(1);
+  const restored = Array.from(host.querySelectorAll<HTMLElement>(".compose-pop")).find((el)=>!el.hasAttribute("hidden"))!;
+  expect(restored.querySelector<HTMLInputElement>('input[name="subject"]')?.value).toContain("First screen quote");
+});
+
+it("hides unrelated bookings automatically and lets staff tag or remove an advert by hand", async () => {
+  const verify = {...message("Verification code: 482910", 1), from:{name:"NovaCloud", address:"noreply@novacloud.test"}, to:[{name:"", address:"one@example.test"}]};
+  vi.mocked(mailList).mockResolvedValue({ok:true, data:{items:[verify], total:1}});
+  vi.mocked(mailThread).mockResolvedValue({ok:true, data:[{
+    ...verify, from:[verify.from], to:verify.to, cc:[], references:[], inReplyTo:null, attachments:[], html:null, text:"Your NovaCloud verification code is 482910.",
+  }]});
+  vi.mocked(mailWorkspace).mockResolvedValue({ok:true, data:{
+    me:"one@example.test", today:"2026-11-30", templates:[], notes:[], meta:[], people:[], links:[], signature:"", errors:[],
+    directory:{
+      settings:DEFAULT_SETTINGS,
+      advertisers:[{id:"adv-1", name:"Grace Wanjiru", phone:"+254700000001", email:"one@example.test", business:"Eldoret Bakery", paysBy:"now", createdAt:"2026-11-01"}],
+      bookings:[{id:"bk-1", reference:"KCA-1001", advertiserId:"adv-1", status:"Paid", plays:100, fullPriceKes:10000, discountPercent:0, priceKes:10000, paymentNote:"", createdAt:"2026-11-02", updatedAt:"2026-11-02", request:{lengthSeconds:15, howOften:10, days:[1,2,3], blocks:["morning"], startDate:"2026-12-01", endDate:"2026-12-07"}}],
+      adverts:[],
+    },
+  }});
+  vi.mocked(mailTagBooking).mockImplementation(async (id, subject, party, ref) => ({
+    ok:true, data:{mailbox_id:id, thread_key:conversationKey(subject, party), assigned_email:null, booking_reference:ref===null?null:ref.toUpperCase(), updated_at:"2026-11-30T09:00:00.000Z"},
+  }));
+
+  await act(async ()=>root.render(<MailDesk initialAccounts={accounts} initialQuery=""/>));
+  await act(async ()=>host.querySelector<HTMLButtonElement>(".row-main")!.click());
+  expect(host.querySelector(".bk-hero")).toBeNull();
+
+  await act(async ()=>host.querySelector<HTMLElement>('[aria-label="Tag advert"]')!.click());
+  const option = Array.from(host.querySelectorAll<HTMLButtonElement>(".tag-menu-list button")).find((b)=>b.textContent?.includes("Eldoret Bakery"))!;
+  await act(async ()=>option.click());
+  expect(mailTagBooking).toHaveBeenCalledWith("one", "Verification code: 482910", "noreply@novacloud.test", "KCA-1001");
+  expect(host.querySelector(".bk-hero")?.textContent).toContain("KCA-1001");
+  expect(host.querySelector(".bk-tag-meta")?.textContent).toContain("Tagged to this conversation");
+
+  await act(async ()=>host.querySelector<HTMLElement>('[aria-label="Change advert"]')!.click());
+  const removeBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.tag-menu button[role="menuitem"]')).find((b)=>b.textContent?.includes("Remove advert"))!;
+  await act(async ()=>removeBtn.click());
+  expect(mailTagBooking).toHaveBeenLastCalledWith("one", "Verification code: 482910", "noreply@novacloud.test", "");
+  expect(host.querySelector(".bk-hero")).toBeNull();
 });

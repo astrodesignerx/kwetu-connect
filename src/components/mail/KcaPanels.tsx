@@ -18,6 +18,50 @@ export { money } from "./mail-format";
 export type Workspace = Extract<Awaited<ReturnType<typeof mailWorkspace>>, {ok:true}>["data"];
 export type WaitingResult = Awaited<ReturnType<typeof mailWaiting>>;
 export type FollowUpResult = Awaited<ReturnType<typeof mailFollowUps>>;
+const closeMenu = (event: React.MouseEvent<HTMLElement>) => event.currentTarget.closest("details")?.removeAttribute("open");
+export function BookingTagMenu({ directory, currentRef, manuallyTagged, onTag, triggerClass = "chip tag-chip", triggerLabel = "Tag advert", align = "left" }: {
+  directory: MailDirectory; currentRef?: string | null; manuallyTagged?: boolean; onTag: (ref: string | null) => void;
+  triggerClass?: string; triggerLabel?: string; align?: "left" | "right";
+}) {
+  const [q, setQ] = useState("");
+  const advertisers = useMemo(() => new Map(directory.advertisers.map((a) => [a.id, a])), [directory.advertisers]);
+  const bookings = useMemo(() => {
+    const active = (s: string) => !["Finished", "Cancelled"].includes(s);
+    const list = [...directory.bookings].sort((a, b) => Number(active(b.status)) - Number(active(a.status)) || b.createdAt.localeCompare(a.createdAt));
+    const term = q.trim().toLowerCase();
+    if (!term) return list;
+    return list.filter((b) => {
+      const adv = advertisers.get(b.advertiserId);
+      return `${b.reference} ${adv?.business ?? ""} ${adv?.name ?? ""} ${b.status}`.toLowerCase().includes(term);
+    });
+  }, [directory.bookings, advertisers, q]);
+  return (
+    <details className={`menu-wrap tag-menu-wrap ${align === "right" ? "tag-menu-right" : ""}`} onToggle={(e) => { if (!e.currentTarget.open) setQ(""); }}>
+      <summary className={triggerClass} aria-label={triggerLabel}><MailIcon name="tag" size="xs" /><span>{triggerLabel}</span><MailIcon name="down" size="xs" /></summary>
+      <div className="menu tag-menu" role="menu" aria-label="Tag advert booking">
+        <div className="tag-menu-search"><MailIcon name="search" size="xs" /><input type="search" aria-label="Filter bookings" placeholder="Find business or KCA ref" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="tag-menu-list">
+          {bookings.length ? bookings.slice(0, 20).map((b) => {
+            const biz = advertisers.get(b.advertiserId)?.business || b.reference;
+            const selected = currentRef?.toUpperCase() === b.reference.toUpperCase();
+            return (
+              <button key={b.id} type="button" role="menuitemradio" aria-checked={selected} onClick={(e) => { closeMenu(e); onTag(b.reference); }}>
+                <span className="tag-opt"><b>{biz}</b><small className="mono">{b.reference} | {bookingDates(b.request.startDate, b.request.endDate)}</small></span>
+                <span className={`pill stage ${stageTone(b.status)}`}>{stageLabel(b.status)}</span>
+                {selected && <MailIcon name="check" size="xs" className="menu-check" />}
+              </button>
+            );
+          }) : <p className="tag-menu-empty">No bookings match.</p>}
+        </div>
+        {(currentRef || manuallyTagged) && <>
+          <hr />
+          {currentRef && <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onTag(""); }}><MailIcon name="x" size="xs" />Remove advert from thread</button>}
+          {manuallyTagged && <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onTag(null); }}><MailIcon name="refresh" size="xs" />Use automatic detection</button>}
+        </>}
+      </div>
+    </details>
+  );
+}
 /** Links mail from an address that is not on any booking to a booking client, or removes that link. */
 function ClientLinker({ sender, workspace: w, linked, onUpdated }: { sender: string; workspace: Workspace; linked?: boolean; onUpdated: () => void }) {
   const [clientId, setClientId] = useState(""), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
@@ -51,10 +95,12 @@ export function NoteEditor({email,note,onSaved,sticky=false}:{email:string;note?
     {message&&<p role="status">{message}</p>}
   </form>;
 }
-export function Inspector({match,workspace:w,accountId,subject,party="",onClient,onReplyText,onUpdated,onNote,onClose,booking=true}:{match:Match;workspace:Workspace;accountId:string;subject:string;party?:string;booking?:boolean;onClient:(id:string)=>void;onReplyText:(text:string)=>void;onUpdated:()=>void;onNote:(note:ClientNote)=>void;onClose?:()=>void}) {
+export function Inspector({match,workspace:w,accountId,subject,party="",onClient,onReplyText,onUpdated,onNote,onClose,booking=true,onTagBooking,manualRef}:{match:Match;workspace:Workspace;accountId:string;subject:string;party?:string;booking?:boolean;onClient:(id:string)=>void;onReplyText:(text:string)=>void;onUpdated:()=>void;onNote:(note:ClientNote)=>void;onClose?:()=>void;onTagBooking?:(ref:string|null)=>void;manualRef?:string|null}) {
   const [message,setMessage]=useState(""),[busy,setBusy]=useState(false),assigned=metaFor(w.meta,subject,party)?.assigned_email;
-  return <aside className="panel insp" aria-label="Client and booking"><div className="insp-scroll"><section className="insp-sec"><div className="insp-h"><MailIcon name="clients"/><h3>Client</h3>{onClose&&<button type="button" className="btn ghost icon insp-close" onClick={onClose} aria-label="Close inspector"><MailIcon name="x" size="sm"/></button>}</div>{match.client?<><div className="client-line"><span className="av" data-tone={avatarTone(match.client.advertiser.business)}>{initials(match.client.advertiser.business,"")}</span><div><b>{match.client.advertiser.business}</b><span>{match.client.advertiser.name} | {match.client.advertiser.phone}</span></div></div><button type="button" className="link" onClick={()=>onClient(match.client!.id)}>Open client<MailIcon name="right" size="xs"/></button>{match.by && !match.booking && <small className="muted">Matched by {match.by === "reference" ? "booking reference" : "email address"}</small>}{party && match.client.linked?.includes(party) && <ClientLinker sender={party} workspace={w} linked onUpdated={onUpdated} />}</>:<><p className="muted">{w.directory?match.unknownReference?`No booking matches ${match.unknownReference}.`:"No matching client or booking.":"Booking lookup is unavailable. Mail is still available."}</p>{w.directory && party && !match.unknownReference && <ClientLinker key={party} sender={party} workspace={w} onUpdated={onUpdated} />}</>}</section>
-    {booking&&match.booking&&w.directory&&<section className="insp-sec"><div className="insp-h"><MailIcon name="calendar"/><h3>Booking</h3></div><BookingCard booking={match.booking} data={w.directory} today={w.today}/>{match.by && <small className="muted">Matched by {match.by === "reference" ? "booking reference" : "email address"}</small>}</section>}
+  const matchNote = match.by === "reference" ? "booking reference" : match.by === "manual" ? "thread tag" : "email address";
+  return <aside className="panel insp" aria-label="Client and booking"><div className="insp-scroll"><section className="insp-sec"><div className="insp-h"><MailIcon name="clients"/><h3>Client</h3>{onClose&&<button type="button" className="btn ghost icon insp-close" onClick={onClose} aria-label="Close inspector"><MailIcon name="x" size="sm"/></button>}</div>{match.client?<><div className="client-line"><span className="av" data-tone={avatarTone(match.client.advertiser.business)}>{initials(match.client.advertiser.business,"")}</span><div><b>{match.client.advertiser.business}</b><span>{match.client.advertiser.name} | {match.client.advertiser.phone}</span></div></div><button type="button" className="link" onClick={()=>onClient(match.client!.id)}>Open client<MailIcon name="right" size="xs"/></button>{match.by && !match.booking && <small className="muted">Matched by {matchNote}</small>}{party && match.client.linked?.includes(party) && <ClientLinker sender={party} workspace={w} linked onUpdated={onUpdated} />}</>:<><p className="muted">{w.directory?match.unknownReference?`No booking matches ${match.unknownReference}.`:"No matching client or booking.":"Booking lookup is unavailable. Mail is still available."}</p>{w.directory && party && !match.unknownReference && <ClientLinker key={party} sender={party} workspace={w} onUpdated={onUpdated} />}</>}</section>
+    {booking&&match.booking&&w.directory&&<section className="insp-sec"><div className="insp-h"><MailIcon name="calendar"/><h3>Booking</h3></div><BookingCard booking={match.booking} data={w.directory} today={w.today}/>{match.by && <small className="muted">Matched by {matchNote}</small>}</section>}
+    {w.directory&&onTagBooking&&w.directory.bookings.length>0&&<section className="insp-sec"><div className="insp-h"><MailIcon name="tag"/><h3>Advert tag</h3></div>{match.booking?<p className="muted" style={{margin:0,fontSize:"12.5px"}}>{match.bookingBy==="manual"?"Tagged to this conversation:":match.bookingBy==="reference"?"Matched by booking reference:":"Auto-detected:"} <b className="mono">{match.booking.reference}</b></p>:<p className="muted" style={{margin:0,fontSize:"12.5px"}}>{manualRef===""?"Advert display hidden for this thread.":"No advert detected for this thread."}</p>}<BookingTagMenu directory={w.directory} currentRef={match.booking?.reference} manuallyTagged={typeof manualRef==="string"} onTag={onTagBooking} triggerClass="btn line sm tag-insp-btn" triggerLabel={match.booking?"Change advert":"Tag advert"} align="right"/></section>}
     {w.directory&&!match.booking&&<section className="insp-sec"><QuickQuote settings={w.directory.settings} today={w.today} onInsert={onReplyText}/></section>}
     <section className="insp-sec"><div className="insp-h"><MailIcon name="assigned"/><h3>Team</h3></div><label className="team-assignment">Assigned to<select aria-label="Assign conversation" value={assigned??""} disabled={busy||!w.people.length} onChange={async(e)=>{const email=e.target.value;setBusy(true);const r=await mailRequest(mailAssign(accountId,subject,email||null,party));setBusy(false);if(r.ok){onUpdated();setMessage(email?"Assignment saved":"Unassigned");}else setMessage(r.error);}}><option value="">{assigned ? "Unassign" : "Unassigned"}</option>{w.people.map((p)=><option key={p.email} value={p.email}>{p.name}{p.email===w.me?" (you)":""}</option>)}</select></label>{!w.people.length&&<p className="muted">Team access could not be loaded. Refresh to try again.</p>}{message&&<p role="status">{message}</p>}{match.client?.emails[0]&&<NoteEditor key={match.client.emails[0]} email={match.client.emails[0]} note={w.notes.find((n)=>n.advertiser_email===match.client!.emails[0])} onSaved={onNote} sticky/>}</section>
   </div></aside>;
@@ -73,12 +119,14 @@ const ADVERT_LABEL: Record<ReturnType<typeof advertState>, string> = {
 };
 
 /** Today: the morning brief across every mailbox. */
-export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,onGo,mailboxCount=1,me="",headerStart,onSearchPalette}:{
+export function MorningBrief({workspace:w,waiting,followUps,unread,onOpen,onGo,mailboxCount=1,me="",accountEmails=[],headerStart,onSearchPalette}:{
   workspace:Workspace|null; waiting:WaitingResult|null; followUps?:FollowUpResult|null; unread:number;
   onOpen:(row:ConversationRow,reply?:boolean)=>void; onGo?:(view:string,filter?:string)=>void;
-  mailboxCount?:number; me?:string; headerStart?:ReactNode; onSearchPalette?:()=>void;
+  mailboxCount?:number; me?:string; accountEmails?:string[]; headerStart?:ReactNode; onSearchPalette?:()=>void;
 }) {
-  const data=w?.directory, manager=data&&managerBrief(data,w.today), match=data?matchIndex(data,w.links):null;
+  const data=w?.directory, manager=data&&managerBrief(data,w.today);
+  const excludeEmails=useMemo(()=>[...accountEmails,...(w?.people.map((p)=>p.email)??[]),...(me?[me]:[])],[accountEmails,w?.people,me]);
+  const match=useMemo(()=>data?matchIndex(data,w?.links,excludeEmails):null,[data,w?.links,excludeEmails]);
   const rows=waiting?.ok?waiting.data.items:[], quiet=followUps?.ok?followUps.data.items:[];
   const oldestWait = rows[0] ? waitingFor(rows[0].date, false, rows[0].from.address) : null;
   const startKes = manager ? manager.next.reduce((sum, b) => sum + b.priceKes, 0) : 0;
@@ -241,9 +289,32 @@ export function ClientsView({workspace:w,clientId,onClient,onNew,onOpen,onNote,h
   </div>;
 }
 
+const CLIENT_CONV_TTL = 120_000;
+const clientConvCache = new Map<string, { at: number; result: Awaited<ReturnType<typeof mailClientConversations>> }>();
+function cachedClientConversations(emails: string) {
+  const hit = emails ? clientConvCache.get(emails) : undefined;
+  return hit && hit.result.ok && Date.now() - hit.at < CLIENT_CONV_TTL ? hit.result : null;
+}
+
 function ClientDetail({client:c,workspace:w,onBack,onNew,onOpen,onNote}:{client:Client;workspace:Workspace;onBack:()=>void;onNew:(email:string)=>void;onOpen:(row:ConversationRow)=>void;onNote:(note:ClientNote)=>void}) {
-  const [conversations,setConversations]=useState<Awaited<ReturnType<typeof mailClientConversations>>|null>(null),emails=c.emails.join(",");
-  useEffect(()=>{let live=true;if(emails)void mailRequest(mailClientConversations(emails.split(","))).then((r)=>{if(live)setConversations(r);});return()=>{live=false;};},[emails]);
+  const emails=c.emails.join(",");
+  const [conversations,setConversations]=useState<Awaited<ReturnType<typeof mailClientConversations>>|null>(() => cachedClientConversations(emails));
+  useEffect(()=>{
+    let live=true;
+    if(!emails)return;
+    const hit=cachedClientConversations(emails);
+    if(hit){queueMicrotask(()=>{if(live)setConversations(hit);});return()=>{live=false;};}
+    void mailRequest(mailClientConversations(emails.split(","))).then((r)=>{
+      if(!live)return;
+      if(r.ok){
+        clientConvCache.delete(emails);
+        clientConvCache.set(emails,{at:Date.now(),result:r});
+        while(clientConvCache.size>40)clientConvCache.delete(clientConvCache.keys().next().value!);
+      }
+      setConversations(r);
+    });
+    return()=>{live=false;};
+  },[emails]);
   const current=c.bookings.find((b)=>!["Finished","Cancelled"].includes(b.status))??c.bookings[0];
   const bookedTotal = c.bookings.filter((b)=>b.status!=="Cancelled").reduce((s,b)=>s+b.priceKes,0);
   return <div className="main-scroll"><div className="cl-detail">

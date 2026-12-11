@@ -1,6 +1,7 @@
 "use client";
 import type { MailAction, ThreadMessage } from "@/app/mail/actions";
 import type { Special } from "@/lib/mail/client";
+import { useState } from "react";
 import MessageFrame from "./MessageFrame";
 import AdvertAttachment from "./AdvertAttachment";
 import MailIcon, { type MailIconName } from "./MailIcon";
@@ -8,29 +9,38 @@ import { REMIND_DAYS, avatarTone, fileSize, fullTime, initials, senderName, shor
 
 /** Closes the open menu a button sits in. */
 const closeMenu = (event: React.MouseEvent<HTMLElement>) => event.currentTarget.closest("details")?.removeAttribute("open");
+/** The snooze choices, shown in the toolbar's Snooze menu and, on phones, inside More. */
+function SnoozeChoices({ until, onSnooze }: { until?: string | null; onSnooze: (until: string | null) => void }) {
+  return <>
+    <p className="menu-label">Snooze until</p>
+    {snoozeChoices().map((choice) => <button key={choice.label} type="button" role="menuitem" onClick={(e) => { closeMenu(e); onSnooze(choice.at.toISOString()); }}>{choice.label}<span className="menu-hint">{shortWhen(choice.at)}</span></button>)}
+    <form className="menu-form" onSubmit={(e) => { e.preventDefault(); const value = new FormData(e.currentTarget).get("until"); if (value) { e.currentTarget.closest("details")?.removeAttribute("open"); onSnooze(new Date(String(value)).toISOString()); } }}>
+      <label><span className="sr">Pick a date and time</span><input name="until" type="datetime-local" required /></label><button type="submit" className="btn line sm">Snooze</button>
+    </form>
+    {until && <><hr /><button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onSnooze(null); }}>Unsnooze</button></>}
+  </>;
+}
 function SnoozeMenu({ until, onSnooze }: { until?: string | null; onSnooze: (until: string | null) => void }) {
   return <details className="menu-wrap snooze-wrap"><summary className="btn ghost sm tb-icon-label" aria-label={until ? `Snoozed until ${shortWhen(until)}. Change snooze` : "Snooze"} title="Snooze  H"><MailIcon name="snooze" size="sm" /><span className="tb-hide-mid">Snooze</span></summary>
-    <div className="menu" role="menu">
-      <p className="menu-label">Snooze until</p>
-      {snoozeChoices().map((choice) => <button key={choice.label} type="button" role="menuitem" onClick={(e) => { closeMenu(e); onSnooze(choice.at.toISOString()); }}>{choice.label}<span className="menu-hint">{shortWhen(choice.at)}</span></button>)}
-      <form className="menu-form" onSubmit={(e) => { e.preventDefault(); const value = new FormData(e.currentTarget).get("until"); if (value) { e.currentTarget.closest("details")?.removeAttribute("open"); onSnooze(new Date(String(value)).toISOString()); } }}>
-        <label><span className="sr">Pick a date and time</span><input name="until" type="datetime-local" required /></label><button type="submit" className="btn line sm">Snooze</button>
-      </form>
-      {until && <><hr /><button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onSnooze(null); }}>Unsnooze</button></>}
-    </div></details>;
+    <div className="menu" role="menu"><SnoozeChoices until={until} onSnooze={onSnooze} /></div></details>;
 }
 
-function AssignMenu({ people, assigned, me, onAssign }: { people: { name: string; email: string }[]; assigned?: string | null; me?: string; onAssign: (email: string | null) => void }) {
+type Person = { name: string; email: string };
+/** The people a conversation can go to, shown in the toolbar's Assign menu and, on phones, inside More. */
+function AssignChoices({ people, assigned, me, onAssign }: { people: Person[]; assigned?: string | null; me?: string; onAssign: (email: string | null) => void }) {
+  return <>
+    <p className="menu-label">Assign to</p>
+    {people.map((p) => <button key={p.email} type="button" role="menuitemradio" aria-checked={assigned === p.email} onClick={(e) => { closeMenu(e); onAssign(p.email); }}>
+      <span>{p.name}{p.email === me ? " (you)" : ""}</span>
+      {assigned === p.email && <MailIcon name="check" size="xs" className="theme-check" />}
+    </button>)}
+    {assigned && <><hr /><button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onAssign(null); }}>Unassign</button></>}
+  </>;
+}
+function AssignMenu({ people, assigned, me, onAssign }: { people: Person[]; assigned?: string | null; me?: string; onAssign: (email: string | null) => void }) {
   const current = people.find((p) => p.email === assigned);
   return <details className="menu-wrap assign-wrap"><summary className="btn ghost sm tb-icon-label" aria-label={current ? `Assigned to ${current.name}. Change assignment` : "Assign"} title="Assign conversation"><MailIcon name="assigned" size="sm" /><span className="tb-hide-mid">{current ? current.name.split(" ")[0] : "Assign"}</span></summary>
-    <div className="menu" role="menu">
-      <p className="menu-label">Assign to</p>
-      {people.map((p) => <button key={p.email} type="button" role="menuitemradio" aria-checked={assigned === p.email} onClick={(e) => { closeMenu(e); onAssign(p.email); }}>
-        <span>{p.name}{p.email === me ? " (you)" : ""}</span>
-        {assigned === p.email && <MailIcon name="check" size="xs" className="theme-check" />}
-      </button>)}
-      {assigned && <><hr /><button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onAssign(null); }}>Unassign</button></>}
-    </div></details>;
+    <div className="menu" role="menu"><AssignChoices people={people} assigned={assigned} me={me} onAssign={onAssign} /></div></details>;
 }
 
 export type ReplyKind = "reply" | "replyAll" | "forward";
@@ -42,10 +52,15 @@ export default function MailReader({ accountId, mailboxEmail = "", special, mess
   client?: { id: string; business: string } | null; onClient?: (id: string) => void;
   people?: { name: string; email: string }[]; assignedEmail?: string | null; onAssign?: (email: string | null) => void; me?: string;
 }) {
+  // On phones Snooze and Assign live inside More, which then shows one of them in place of its own list.
+  const [inMore, setInMore] = useState<"snooze" | "assign" | null>(null);
   const latest = messages.at(-1);
   if (error && !latest) return <div className="empty-state" role="alert"><div><p>{error}</p><button type="button" className="btn line" onClick={onRetry}>Try again</button></div></div>;
   if (!latest) return <div className="empty-state" aria-busy={loading}>{loading ? <div className="mg-mail-skeleton mg-mail-skeleton-reader"><span /><span /><span /></div> : <p>Choose a conversation to read it here.</p>}</div>;
   const button = (icon: MailIconName, label: string, action: () => void, key?: string, extra = "", filled = false) => <button type="button" className={`btn ghost icon ${extra}`} onClick={action} aria-label={label} title={label + (key ? `  ${key}` : "")}><MailIcon name={icon} filled={filled} /></button>;
+  const canSnooze = !!onSnooze && special === "inbox";
+  const canAssign = !!onAssign && !!people && people.length > 0;
+  const assignedName = people?.find((p) => p.email === assignedEmail)?.name.split(" ")[0];
   const ownEmail = mailboxEmail.trim().toLowerCase();
   const message = (m: ThreadMessage) => {
     const from = m.from[0] ?? { name: "", address: "" };
@@ -72,26 +87,31 @@ export default function MailReader({ accountId, mailboxEmail = "", special, mess
         <button type="button" className="btn ghost sm" onClick={onDone} disabled={!onDone || done} aria-pressed={done} aria-label={done ? "No reply needed" : "Mark no reply needed"} title={"Takes it off Needs your reply and keeps it in the inbox. A new message from the client brings it back.  D"}><MailIcon name="circleCheck" size="sm" /><span className="tb-hide-phone">No reply needed</span></button>
         {special === "inbox" ? button("archive", "Archive: move out of the inbox", () => onAct("archive"), "E") : special !== "sent" && button("inbox", "Move to inbox", () => onAct("inbox"))}
         {button("star", flagged ? "Remove star" : "Star", () => onAct(flagged ? "unstar" : "star"), "S", flagged ? "tb-star star-on" : "tb-star", flagged)}
-        {onSnooze && special === "inbox" && <SnoozeMenu until={snoozedUntil} onSnooze={onSnooze} />}
-        {onAssign && people && people.length > 0 && <AssignMenu people={people} assigned={assignedEmail} me={me} onAssign={onAssign} />}
-        <details className="menu-wrap"><summary className="btn ghost icon tb-more-btn" aria-label="More conversation actions" title="More actions">
+        {canSnooze && <SnoozeMenu until={snoozedUntil} onSnooze={onSnooze!} />}
+        {canAssign && <AssignMenu people={people!} assigned={assignedEmail} me={me} onAssign={onAssign!} />}
+        <details className="menu-wrap" onToggle={(e) => { if (!e.currentTarget.open) setInMore(null); }}><summary className="btn ghost icon tb-more-btn" aria-label="More conversation actions" title="More actions">
           <MailIcon name="more" size="sm" />
         </summary><div className="menu" role="menu">
-          <button type="button" className="tb-narrow" role="menuitem" onClick={(event) => {
-            event.currentTarget.closest("details")?.removeAttribute("open");
-            onAct(flagged ? "unstar" : "star");
-          }}>
-            <MailIcon name="star" size="sm" filled={flagged} />{flagged ? "Remove star" : "Star"}<kbd>S</kbd>
-          </button>
-          {([["replyAll", "replyall", "Reply all", "A"], ["forward", "forward", "Forward", "F"]] as const).map(([kind, icon, label, key]) => <button key={kind} type="button" role="menuitem" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); onReply(kind, latest); }}><MailIcon name={icon} size="sm" />{label}<kbd>{key}</kbd></button>)}
+          {canSnooze && inMore === "snooze" ? <><button type="button" className="menu-back" onClick={() => setInMore(null)}><MailIcon name="left" size="sm" />More actions</button><SnoozeChoices until={snoozedUntil} onSnooze={onSnooze!} /></>
+          : canAssign && inMore === "assign" ? <><button type="button" className="menu-back" onClick={() => setInMore(null)}><MailIcon name="left" size="sm" />More actions</button><AssignChoices people={people!} assigned={assignedEmail} me={me} onAssign={onAssign!} /></>
+          : <>
+          <div className="tb-phone">
+            <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onAct(flagged ? "unstar" : "star"); }}><MailIcon name="star" size="sm" filled={flagged} />{flagged ? "Remove star" : "Star"}<kbd>S</kbd></button>
+            {canSnooze && <button type="button" role="menuitem" aria-haspopup="menu" onClick={() => setInMore("snooze")}><MailIcon name="snooze" size="sm" />{snoozedUntil ? `Snoozed until ${shortWhen(snoozedUntil)}` : "Snooze"}<MailIcon name="right" size="xs" className="menu-next" /></button>}
+            {canAssign && <button type="button" role="menuitem" aria-haspopup="menu" onClick={() => setInMore("assign")}><MailIcon name="assigned" size="sm" />{assignedName ? `Assigned to ${assignedName}` : "Assign"}<MailIcon name="right" size="xs" className="menu-next" /></button>}
+            {onInspector && <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onInspector(); }}><MailIcon name="panel" size="sm" />Client and booking</button>}
+            <hr />
+          </div>
+          {([["replyAll", "replyall", "Reply all", "A"], ["forward", "forward", "Forward", "F"]] as const).map(([kind, icon, label, key]) => <button key={kind} type="button" role="menuitem" onClick={(e) => { closeMenu(e); onReply(kind, latest); }}><MailIcon name={icon} size="sm" />{label}<kbd>{key}</kbd></button>)}
           <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onAct("unread"); }}><MailIcon name="unread" size="sm" />Mark unread<kbd>U</kbd></button>
           {onRemind && <><hr /><p className="menu-label">Remind me if no reply</p>
             {REMIND_DAYS.map(([days, label]) => <button key={days} type="button" role="menuitem" onClick={(e) => { closeMenu(e); onRemind(days); }}><MailIcon name="bell" size="sm" />{label}</button>)}
             {remindAt && <button type="button" role="menuitem" onClick={(e) => { closeMenu(e); onRemind(null); }}><MailIcon name="x" size="sm" />Cancel reminder</button>}</>}<hr />
           {special !== "spam" && <button type="button" role="menuitem" onClick={() => onAct("spam")}><MailIcon name="spam" size="sm" />Report spam</button>}
           {special !== "trash" && <button type="button" role="menuitem" aria-label="Move to bin" onClick={() => onAct("trash")}><MailIcon name="trash" size="sm" />Delete</button>}
+          </>}
         </div></details>
-        {onInspector && <button type="button" className="btn ghost icon" onClick={onInspector} aria-label="Show client and booking" aria-pressed={inspector} title="Client details  I"><MailIcon name="panel" /></button>}
+        {onInspector && <button type="button" className="btn ghost icon tb-insp" onClick={onInspector} aria-label="Show client and booking" aria-pressed={inspector} title="Client details  I"><MailIcon name="panel" /></button>}
       </div>
     </header>
     <div className="main-scroll"><div className="read">

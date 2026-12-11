@@ -37,7 +37,10 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Maximize2,
   MessageSquare,
+  Minimize2,
+  Minus,
   Monitor,
   Moon,
   PanelLeft,
@@ -58,6 +61,7 @@ import {
   Star,
   StickyNote,
   Sun,
+  Tag,
   Trash2,
   Tv,
   Undo2,
@@ -135,6 +139,10 @@ const ICONS = {
   receipt: Receipt,
   note: StickyNote,
   circleCheck: CircleCheck,
+  minus: Minus,
+  expand: Maximize2,
+  shrink: Minimize2,
+  tag: Tag,
 } as const satisfies Record<string, LucideIcon>;
 
 export type MailIconName = keyof typeof ICONS;

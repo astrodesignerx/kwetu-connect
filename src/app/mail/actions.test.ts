@@ -19,8 +19,9 @@ vi.mock("@/lib/mail/client", async (original) => {
   };
 });
 
-import { connectMailbox, disconnectMailbox, mailAct, mailList, mailSend, mailThread, myMailboxes } from "./actions";
+import { connectMailbox, disconnectMailbox, mailAct, mailBootstrap, mailList, mailSend, mailThread, myMailboxes } from "./actions";
 import { saveAccount } from "@/lib/mail/accounts";
+import { extractSnippet } from "@/lib/mail/client";
 import { saveDraft } from "@/lib/mail/drafts";
 import { encryptSecret } from "@/lib/mail/crypto";
 
@@ -36,11 +37,12 @@ function fakeImap(messages: { uid: number; subject: string; seen?: boolean }[] =
   const imap = {
     calls,
     mailbox: { exists: messages.length },
-    list: async () => boxes,
+    list: async () => { calls.push(["list"]); return boxes; },
     status: async () => ({ unseen: 1 }),
     getMailboxLock: async (path: string) => { calls.push(["lock", path]); return { release: () => undefined }; },
     search: async (q: unknown) => { calls.push(["search", q]); return messages.map((m) => m.uid); },
-    fetch: async function* (range: string, _fields: unknown, options: {uid:boolean}) {
+    fetch: async function* (range: string, fields: unknown, options: {uid:boolean}) {
+      calls.push(["fetch", range, Object.keys((fields as Record<string, unknown>) ?? {}).sort()]);
       const requested = options.uid ? new Set(range.split(",").map(Number)) : null;
       for (const m of messages.filter((m) => !requested || requested.has(m.uid))) yield {
         uid: m.uid, flags: new Set(m.seen ? ["\\Seen"] : []), internalDate: new Date("2026-11-17T06:00:00Z"),
@@ -137,13 +139,39 @@ describe("reading and acting on mail", () => {
 
   it("keeps the opened message in a bounded thread with many newer replies", async () => {
     const account = await connected();
-    fakeImap(Array.from({length:20}, (_,i)=>({uid:i+1, subject:"Quote"})));
-    const result = await mailThread(account.id, "INBOX", 1, "Quote");
+    const imap = fakeImap(Array.from({length:20}, (_,i)=>({uid:i+1, subject:"Quote"})));
+    const result = await mailThread(account.id, "INBOX", 1, "Quote", false, "INBOX.Sent");
     if (!result.ok) throw new Error(result.error);
     const inbox = result.data.filter((m)=>m.mailbox==="INBOX");
     expect(inbox).toHaveLength(12);
     expect(inbox.map((m)=>m.uid)).toEqual([1, ...Array.from({length:11}, (_,i)=>10+i)]);
+    // Passing known sentPath skips extra list() calls and source fetch runs only for kept UIDs.
+    expect(imap.calls.filter((c) => c[0] === "list")).toHaveLength(0);
+    const sourceFetch = imap.calls.find((c) => c[0] === "fetch" && Array.isArray(c[2]) && (c[2] as string[]).includes("source"));
+    expect(String(sourceFetch?.[1]).split(",")).toHaveLength(12);
     expect(await mailThread(account.id, "INBOX", 99, "Quote")).toMatchObject({ok:false, error:"That message is no longer there."});
+  });
+
+  it("bootstraps folders, unread count and first inbox page in one connection", async () => {
+    const account = await connected();
+    const imap = fakeImap([{ uid: 2, subject: "Eldoret billboard" }, { uid: 1, subject: "Earlier", seen: true }]);
+    const result = await mailBootstrap(account.id, "inbox");
+    if (!result.ok) throw new Error(result.error);
+    expect(result.data.unread).toBe(1);
+    expect(result.data.folder).toBe("INBOX");
+    expect(result.data.boxes.map((b) => b.path)).toContain("INBOX");
+    expect(result.data.items.map((m) => [m.uid, m.snippet])).toEqual([[2, "Hello 2"], [1, "Hello 1"]]);
+    expect(imap.calls.filter((c) => c[0] === "lock")).toEqual([["lock", "INBOX"]]);
+  });
+
+  it("extracts snippets synchronously across plain, multipart, quoted-printable, base64 and html emails", () => {
+    expect(extractSnippet(Buffer.from("Subject: Hi\r\n\r\nPlain text body"))).toBe("Plain text body");
+    expect(extractSnippet(Buffer.from(
+      'Content-Type: multipart/alternative; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nWe=E2=80=99d like to =\r\nbook soon.\r\n--b1\r\nContent-Type: text/html\r\n\r\n<p>HTML</p>\r\n--b1--',
+    ))).toBe("We’d like to book soon.");
+    const b64 = Buffer.from("Hello from base64!", "utf8").toString("base64");
+    expect(extractSnippet(Buffer.from(`Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}`))).toBe("Hello from base64!");
+    expect(extractSnippet(Buffer.from("Content-Type: text/html; charset=utf-8\r\n\r\n<style>p{color:red}</style><p>Hello &amp; welcome!</p>"))).toBe("Hello & welcome!");
   });
 
   it("moves to the folder with that job, and refuses actions and folders it does not know", async () => {

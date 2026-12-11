@@ -217,6 +217,122 @@ export async function parseSource(uid: number, source: Buffer): Promise<ParsedMe
   };
 }
 
+function decodeSnippetBytes(raw: string, encoding: string, charset: string): string {
+  const codec: BufferEncoding = /iso-8859|latin|windows-1252|cp1252/i.test(charset) ? "latin1" : "utf8";
+  const cte = encoding.trim().toLowerCase();
+  if (cte === "base64") {
+    const clean = raw.replace(/\s+/g, "");
+    const end = Math.floor(Math.min(clean.length, 2048) / 4) * 4;
+    return end ? Buffer.from(clean.slice(0, end), "base64").toString(codec) : "";
+  }
+  if (cte === "quoted-printable") {
+    const chunk = raw.slice(0, 3072).replace(/=\r?\n/g, "");
+    const bytes: number[] = [];
+    for (let i = 0; i < chunk.length; i++) {
+      if (chunk[i] === "=") {
+        const hex = chunk.slice(i + 1, i + 3);
+        if (hex.length < 2) break;
+        if (/^[0-9a-f]{2}$/i.test(hex)) {
+          bytes.push(parseInt(hex, 16));
+          i += 2;
+          continue;
+        }
+      }
+      bytes.push(chunk.charCodeAt(i) & 0xff);
+    }
+    return Buffer.from(bytes).toString(codec);
+  }
+  return Buffer.from(raw.slice(0, 3072), "latin1").toString(codec);
+}
+
+function stripHtmlForSnippet(html: string): string {
+  return html
+    .replace(/<style\b[\s\S]*?(?:<\/style>|$)/gi, " ")
+    .replace(/<script\b[\s\S]*?(?:<\/script>|$)/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/<[^>]*$/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const n = Number(dec);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ";
+    });
+}
+
+function headerValue(rawHeaders: string, name: string): string {
+  const unfolded = rawHeaders.replace(/\r?\n[ \t]+/g, " ");
+  const re = new RegExp(`(?:^|\\r?\\n)${name}\\s*:\\s*([^\\r\\n]*)`, "i");
+  return unfolded.match(re)?.[1]?.trim() ?? "";
+}
+
+function extractPartText(rawPart: string, depth: number): { plain?: string; html?: string } {
+  const sep = rawPart.match(/\r?\n\r?\n/);
+  if (!sep || sep.index === undefined) return {};
+  const rawHeaders = rawPart.slice(0, sep.index);
+  const rawBody = rawPart.slice(sep.index + sep[0].length);
+  if (/^attachment\b/i.test(headerValue(rawHeaders, "content-disposition"))) return {};
+  const contentType = headerValue(rawHeaders, "content-type") || "text/plain";
+  const encoding = headerValue(rawHeaders, "content-transfer-encoding");
+  const charset = contentType.match(/charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i);
+  const charsetName = charset?.[1] ?? charset?.[2] ?? charset?.[3] ?? "utf-8";
+  if (/^multipart\//i.test(contentType)) {
+    if (depth >= 4) return {};
+    const bMatch = contentType.match(/boundary\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i);
+    const boundary = bMatch?.[1] ?? bMatch?.[2] ?? bMatch?.[3];
+    if (!boundary) return {};
+    const marker = `--${boundary}`;
+    let pos = rawBody.indexOf(marker);
+    let htmlFallback = "";
+    while (pos !== -1) {
+      const atStart = pos === 0 || rawBody[pos - 1] === "\n";
+      const after = rawBody.slice(pos + marker.length);
+      if (atStart && after.startsWith("--")) break;
+      const nl = atStart ? after.match(/^[ \t]*\r?\n/) : null;
+      if (!nl) {
+        pos = rawBody.indexOf(marker, pos + marker.length);
+        continue;
+      }
+      const partStart = pos + marker.length + nl[0].length;
+      const nextPos = rawBody.indexOf(`\n${marker}`, partStart);
+      const rawChild = nextPos === -1
+        ? rawBody.slice(partStart)
+        : rawBody.slice(partStart, rawBody[nextPos - 1] === "\r" ? nextPos - 1 : nextPos);
+      const hit = extractPartText(rawChild, depth + 1);
+      if (hit.plain) return hit;
+      if (hit.html && !htmlFallback) htmlFallback = hit.html;
+      if (nextPos === -1) break;
+      pos = nextPos + 1;
+    }
+    return htmlFallback ? { html: htmlFallback } : {};
+  }
+  const mime = contentType.split(";")[0].trim().toLowerCase();
+  if (mime === "text/plain" || !mime) {
+    const plain = decodeSnippetBytes(rawBody, encoding, charsetName).replace(/\s+/g, " ").trim();
+    return plain ? { plain } : {};
+  }
+  if (mime === "text/html") {
+    const html = stripHtmlForSnippet(decodeSnippetBytes(rawBody, encoding, charsetName)).replace(/\s+/g, " ").trim();
+    return html ? { html } : {};
+  }
+  return {};
+}
+
+/** Fast synchronous snippet extraction for folder list rows without running full mailparser. */
+export function extractSnippet(source: Buffer): string {
+  if (!source.length) return "";
+  const hit = extractPartText(source.toString("latin1"), 0);
+  return (hit.plain ?? hit.html ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
 export const normaliseSubject = (s: string) => s.replace(/^\s*((re|fwd?|aw|sv)\s*:\s*)+/i, "").trim().toLowerCase();
 
 /** The raw source of one message. */

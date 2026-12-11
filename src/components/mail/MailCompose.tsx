@@ -4,7 +4,8 @@ import { mailSaveDraft, mailSend, mailDraftUploads, mailDeleteDraft } from "@/ap
 import type { DraftData, SavedDraft, UploadView } from "@/lib/mail/drafts";
 import type { Client } from "@/lib/mail/kca";
 import { mailRequest } from "./mail-request";
-import { REMIND_DAYS, avatarTone, fileSize, initials, signatureHtml, splitAddresses, textToHtml } from "./mail-format";
+import { REMIND_DAYS, SHOW_QUICK_REPLIES, avatarTone, fileSize, initials, signatureHtml, splitAddresses, textToHtml } from "./mail-format";
+import { signatureSummary } from "@/lib/mail/signature";
 import MailIcon from "./MailIcon";
 import { holdSend } from "./send-hold";
 import type { ReplyKind } from "./MailReader";
@@ -12,9 +13,10 @@ import type { Template } from "@/lib/mail/kca-data";
 
 export interface Draft extends Partial<DraftData> { title: string; to: string; cc: string; subject: string; saved?: SavedDraft }
 
-export type MailComposeHandle = { insert: (text: string) => void; close: () => void };
+export type MailComposeHandle = { insert: (text: string) => void; close: () => void; focus: () => void };
+export type ComposeWindowMode = "floating" | "expanded" | "minimized";
 const LIST_PREFIX = /^(\s*)(?:[-*\u2022]|\d{1,3}[.)])\s+/;
-export default function MailCompose({ accountId, from, draft, onSent, onClose, templates = [], clients = [], modes, onHold, signature = "", ref }: { accountId: string; from: string; draft: Draft; onSent: () => void; onClose: () => void; templates?: Template[]; clients?: Client[]; modes?: Partial<Record<ReplyKind,Draft>>; onHold?: (undo:()=>void)=>void; signature?: string; ref?: React.Ref<MailComposeHandle> }) {
+export default function MailCompose({ accountId, from, draft, onSent, onClose, templates = [], clients = [], modes, onHold, signature = "", windowMode, onMinimize, onToggleExpand, onSummary, onAttention, ref }: { accountId: string; from: string; draft: Draft; onSent: () => void; onClose: () => void; templates?: Template[]; clients?: Client[]; modes?: Partial<Record<ReplyKind,Draft>>; onHold?: (undo:()=>void)=>void; signature?: string; windowMode?: ComposeWindowMode; onMinimize?: () => void; onToggleExpand?: () => void; onSummary?: (summary: { title: string; status: string }) => void; onAttention?: () => void; ref?: React.Ref<MailComposeHandle> }) {
   const label = useId();
   const [id] = useState(() => draft.saved?.id ?? crypto.randomUUID());
   const [data, setData] = useState<DraftData>(() => ({ title: draft.title, to: draft.to, cc: draft.cc, subject: draft.subject, body: draft.body ?? "", quoted: draft.quoted, inReplyTo: draft.inReplyTo, references: draft.references, answers: draft.answers, uploadIds: draft.uploadIds ?? [], noSignature: draft.noSignature, remindDays: draft.remindDays }));
@@ -42,7 +44,12 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
   const pristine = () => !stored.current && JSON.stringify(current.current) === untouched;
   const closing = useRef(false);
   const isSheet = !modes;
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ startX: number; startY: number; baseX: number; baseY: number; minX: number; maxX: number; minY: number; maxY: number } | null>(null);
+  const summaryCb = useRef(onSummary);
+  useEffect(() => { summaryCb.current = onSummary; });
   useEffect(() => { alive.current = true; return () => { alive.current = false; cancelHold.current?.(); }; }, []);
+  useEffect(() => { summaryCb.current?.({ title: data.subject.trim() || data.title, status: holding ? "Sending..." : notice }); }, [data.subject, data.title, notice, holding]);
   const change = (next: Partial<DraftData>) => {
     const value = { ...current.current, ...next }; current.current = value; setData(value);
     if (!blocked.current) setNotice(pristine() ? "" : "Saving draft");
@@ -129,9 +136,38 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
     closing.current = true; setBusy(true); locked.current = true;
     const result = await save();
     if (result) onClose();
-    else { closing.current = false; setBusy(false); locked.current = false; }
+    else { closing.current = false; setBusy(false); locked.current = false; onAttention?.(); }
   }
-  useImperativeHandle(ref, () => ({insert, close: () => {void close();}}));
+  useImperativeHandle(ref, () => ({
+    insert,
+    close: () => { void close(); },
+    focus: () => { if (!current.current.to.trim()) toInput.current?.focus(); else body.current?.focus(); },
+  }));
+  function startDrag(e: React.PointerEvent<HTMLElement>) {
+    if (windowMode !== "floating" || e.button !== 0) return;
+    if ((e.target as Element | null)?.closest("button, input, select, textarea, a, label, summary")) return;
+    const rect = e.currentTarget.closest("form")?.getBoundingClientRect();
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const pad = 48;
+    const minX = rect ? -(rect.right - pad) + offset.x : -400;
+    const maxX = rect ? (vw - pad - rect.left) + offset.x : 400;
+    const minY = rect ? -(rect.top - 8) + offset.y : -400;
+    const maxY = rect ? (vh - pad - rect.top) + offset.y : 200;
+    drag.current = { startX: e.clientX, startY: e.clientY, baseX: offset.x, baseY: offset.y, minX, maxX, minY, maxY };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function moveDrag(e: React.PointerEvent<HTMLElement>) {
+    const d = drag.current;
+    if (!d) return;
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    setOffset({ x: clamp(d.baseX + e.clientX - d.startX, d.minX, d.maxX), y: clamp(d.baseY + e.clientY - d.startY, d.minY, d.maxY) });
+  }
+  function endDrag(e: React.PointerEvent<HTMLElement>) {
+    if (!drag.current) return;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  }
   async function attach(picked: File[]) {
     if (picked.some((f) => f.size > 4 * 1024 * 1024)) { setError("Each attachment can be up to 4 MB."); return; }
     if (current.current.uploadIds.length + picked.length > 10) { setError("Choose up to ten attachments."); return; }
@@ -186,17 +222,22 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
     setBusy(false); locked.current = false;
   }
   const readOnly = busy || stopped;
-  return <form className={`dock open mg-mail-compose ${isSheet ? "compose-sheet" : ""}`} aria-labelledby={label} onSubmit={send} onKeyDown={(e) => {
+  const formStyle = windowMode === "floating" && (offset.x || offset.y) ? { transform: `translate(${offset.x}px, ${offset.y}px)` } : undefined;
+  return <form className={`dock open mg-mail-compose ${isSheet ? "compose-sheet" : "compose-reply-pop"} ${windowMode ? `compose-win-${windowMode}` : ""}`} style={formStyle} aria-labelledby={label} onSubmit={send} onKeyDown={(e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.requestSubmit(); }
     else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.target === body.current && ["b", "i"].includes(e.key.toLowerCase())) { e.preventDefault(); if (e.key.toLowerCase() === "b") wrap("**", "**", "bold text"); else wrap("*", "*", "italic text"); }
     // Escape saves and closes from any field. Handling it here also stops a modal from closing twice.
     else if (e.key === "Escape" && !holding) { e.preventDefault(); e.stopPropagation(); void close(); }
   }}>
-    <header className="dock-top">
+    <header className="dock-top" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
       <h2 className={isSheet ? "sheet-title" : "sr"} id={label}>{draft.saved && isSheet ? "Draft" : data.title}</h2>
       {modes && <div className="seg" role="group" aria-label="Reply type">{(["reply","replyAll","forward"] as const).map((kind) => <button type="button" key={kind} disabled={readOnly} aria-pressed={data.title === modes[kind]?.title} onClick={() => {const next=modes[kind];if(next) change({...next,body:current.current.body,uploadIds:current.current.uploadIds});}}>{kind === "replyAll" ? "Reply all" : kind === "forward" ? "Forward" : "Reply"}</button>)}</div>}
       {!isSheet && <span className="dock-from">From <b className="mono">{from}</b></span>}
-      <button type="button" className="btn ghost icon" disabled={busy} onClick={() => void close()} aria-label="Save and close"><MailIcon name="x" size="sm" /></button>
+      <div className="dock-win-actions">
+        {onMinimize && <button type="button" className="btn ghost icon" disabled={busy} onClick={() => { setOffset({ x: 0, y: 0 }); onMinimize(); }} aria-label="Minimise" title="Minimise to tab"><MailIcon name="minus" size="sm" /></button>}
+        {onToggleExpand && <button type="button" className="btn ghost icon" disabled={busy} onClick={() => { setOffset({ x: 0, y: 0 }); onToggleExpand(); }} aria-label={windowMode === "expanded" ? "Restore window size" : "Expand window"} title={windowMode === "expanded" ? "Restore window size" : "Expand window"}><MailIcon name={windowMode === "expanded" ? "shrink" : "expand"} size="sm" /></button>}
+        <button type="button" className="btn ghost icon" disabled={busy} onClick={() => void close()} aria-label="Save and close" title="Save and close"><MailIcon name="x" size="sm" /></button>
+      </div>
     </header>
     {draft.saved && draft.saved.send_state !== "draft" && <p className="alert" role="alert">Sending was already started. Check Sent before creating another email. This copy cannot be sent again.</p>}
     {isSheet ? <>
@@ -227,9 +268,9 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
       <button type="button" className="btn ghost icon" disabled={readOnly} aria-label="Numbered list" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => listLines(true)}><MailIcon name="numbers" size="sm" /></button>
     </div>
     <label className="sr" htmlFor={`${label}-body`}>Message</label><textarea id={`${label}-body`} ref={body} name="body" aria-label="Message" placeholder={isSheet ? "Write your message" : "Write your reply"} rows={isSheet ? 7 : 4} maxLength={500000} value={data.body} disabled={readOnly} onChange={(e) => change({body:e.target.value})} autoFocus={!isSheet || !!data.to} data-autofocus={!isSheet || !!data.to || undefined}/>
-    {signature.trim() && <label className="sig-toggle"><input type="checkbox" checked={!data.noSignature} disabled={readOnly} onChange={(e) => change({ noSignature: !e.target.checked || undefined })} /><span>Signature</span><span className="sig-preview">{signature.replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1").replace(/\*\*/g, "").replace(/(^|\s)[*_]|[*_](?=\s|$)/gm, "$1").trim().split("\n").filter(Boolean).join(" | ")}</span></label>}
+    {signature.trim() && <label className="sig-toggle"><input type="checkbox" checked={!data.noSignature} disabled={readOnly} onChange={(e) => change({ noSignature: !e.target.checked || undefined })} /><span>Signature</span><span className="sig-preview">{signatureSummary(signature)}</span></label>}
     {data.quoted && <p className="compose-quote-note">The earlier message is included below yours.{data.title === "Forward" ? " Attach any files you want to forward." : ""}</p>}
-    {!!templates.length && <div className="qr-row"><span>Quick replies</span>{templates.map((t)=><button type="button" className="qr" key={t.id} disabled={readOnly} onClick={()=>insert(t.body)}>{t.name}</button>)}</div>}
+    {SHOW_QUICK_REPLIES && !!templates.length && <div className="qr-row"><span>Quick replies</span>{templates.map((t)=><button type="button" className="qr" key={t.id} disabled={readOnly} onClick={()=>insert(t.body)}>{t.name}</button>)}</div>}
     {!!data.uploadIds.length && <ul className="compose-files" aria-label="Attached files">{data.uploadIds.map((uploadId)=>{const f=files.find((x)=>x.id===uploadId);return <li key={uploadId}>{f?.file_name??"Attachment"} ({f?fileSize(f.size_bytes):"unavailable"}) <button type="button" disabled={readOnly} onClick={()=>change({uploadIds:current.current.uploadIds.filter((x)=>x!==uploadId)})}>Remove</button></li>;})}</ul>}
     {error && <p className="alert" role="alert">{error}</p>}
     <footer className="dock-foot"><label className="btn ghost icon" title="Attach a file"><MailIcon name="clip"/><span className="sr">Attach files</span><input className="sr" type="file" multiple disabled={readOnly} onChange={(e)=>{const picked=Array.from(e.target.files??[]);e.target.value="";void attach(picked);}}/></label><label className="remind-pick" title="List this conversation under No reply yet if nobody answers"><MailIcon name="bell" size="sm" /><span className="sr">Remind me if no reply</span><select value={data.remindDays ?? 0} disabled={readOnly} onChange={(e) => change({ remindDays: Number(e.target.value) || undefined })}><option value={0}>No reminder</option>{REMIND_DAYS.map(([days, name]) => <option key={days} value={days}>Remind me {name.toLowerCase()}</option>)}</select></label><small className="saved" role="status">{notice || (isSheet ? "Draft saves as you type" : "")}</small>{holding ? <button type="button" className="btn line sm" onClick={()=>undoHold.current?.()}>Undo send</button> : <button type="button" className="btn ghost sm" onClick={()=>void discard()} disabled={readOnly}>Discard</button>}<button type="submit" className="btn send-btn sm" disabled={readOnly}>{holding ? "Sending in 5 seconds" : busy ? "Please wait" : <>Send<MailIcon name="sent" size="xs" /></>}<kbd>Ctrl Enter</kbd></button></footer>

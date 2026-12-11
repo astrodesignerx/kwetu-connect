@@ -23,10 +23,21 @@ describe("Folder views", () => {
     expect(html).not.toContain("brief-stats");
   });
 
+  it("puts a New email button on the list for phones, where the sidebar is tucked away", () => {
+    const html = renderToStaticMarkup(<MailDesk initialAccounts={accounts} initialQuery="" />);
+    expect(html).toMatch(/class="btn gold fab-new"[^>]*>.*New email<\/button>/);
+  });
+
   it("shows a single mailbox as its address, with no menu to choose from", () => {
     const html = renderToStaticMarkup(<MailDesk initialAccounts={accounts} initialQuery="" />);
     expect(html).toContain("mb-one");
     expect(html).not.toContain('aria-label="Mailbox"');
     expect(html).not.toContain("side-boxes");
+  });
+
+  it("keeps Templates in the sidebar and omits quick-reply pills", () => {
+    const html = renderToStaticMarkup(<MailDesk initialAccounts={accounts} initialQuery="" />);
+    expect(html).toContain(">Templates<");
+    expect(html).not.toContain("dock-pills");
   });
 });

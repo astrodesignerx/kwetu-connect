@@ -19,8 +19,8 @@
   --shadow-card: 0 1px 2px rgb(60 40 10 / .05), 0 10px 30px -12px rgb(60 40 10 / .16);
   --shadow-menu: 0 2px 6px rgb(40 25 5 / .08), 0 18px 44px -14px rgb(40 25 5 / .26);
   --shadow-dialog: 0 30px 80px -20px rgb(40 25 5 / .36);
-  --f-body: var(--mail-archivo), "Segoe UI", system-ui, sans-serif;
-  --f-mono: var(--mail-geist-mono), ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --f-body: var(--font-archivo), "Segoe UI", system-ui, sans-serif;
+  --f-mono: var(--font-geist-mono), ui-monospace, "Cascadia Mono", Consolas, monospace;
   --r-tag: 7px; --r-control: 10px; --r-card: 16px; --r-panel: 18px;
   --mail-gutter: 12px;
   --ease: cubic-bezier(0.2, 0, 0, 1); --t1: 150ms; --t2: 220ms; --t3: 280ms;
@@ -373,7 +373,7 @@
 
 .mail-app .mgr-item b { display: block; font-size: 14px; font-weight: 500; }
 
-.mail-app .mgr-item span { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-app .mgr-item > div span { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .mail-app .link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--gold-text); font-weight: 500; white-space: nowrap; }
 
@@ -387,7 +387,7 @@
 
 .mail-app .golive b { font-size: 14px; font-weight: 500; display: block; }
 
-.mail-app .golive span { font-size: 12.5px; color: var(--muted); display: block; }
+.mail-app .golive > div span { font-size: 12.5px; color: var(--muted); display: block; }
 
 .mail-app .reply-time { display: flex; align-items: center; gap: 14px; }
 
@@ -413,7 +413,6 @@
 
 .mail-app .menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; text-align: left; }
 
-.mail-app .menu button.tb-narrow, .mail-app .toolbar .tb-more-icon { display: none; }
 
 .mail-app .menu button:hover { background: var(--raise); }
 
@@ -452,9 +451,9 @@
 
 .mail-app .early-msg .av { width: 26px; height: 26px; font-size: 10px; }
 
-.mail-app .early-msg span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.mail-app .early-msg > span:not(.av) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 
-.mail-app .early-msg span b { color: var(--fg); font-weight: 500; margin-right: 8px; }
+.mail-app .early-msg > span:not(.av) b { color: var(--fg); font-weight: 500; margin-right: 8px; }
 
 .mail-app .early-msg time { font-size: 12px; color: var(--faint); }
 
@@ -498,7 +497,9 @@
 
 .mail-app .att b { display: block; font-size: 13px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-.mail-app .att span { display: block; font-size: 12px; color: var(--muted); }
+.mail-app .att > span:not(.att-thumb) { display: block; min-width: 0; }
+
+.mail-app .att > span:not(.att-thumb) > span { display: block; font-size: 12px; color: var(--muted); }
 
 .mail-app .check { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; color: var(--ok); }
 /* Reply dock */
@@ -564,7 +565,7 @@
 
 .mail-app .client-line b { display: block; font-size: 15px; font-weight: 600; }
 
-.mail-app .client-line span { display: block; font-size: 12.5px; color: var(--muted); }
+.mail-app .client-line > div span { display: block; font-size: 12.5px; color: var(--muted); }
 
 .mail-app .kv { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 10px; font-size: 13px; margin: 0; }
 
@@ -975,6 +976,7 @@ to { transform: scaleX(0); }
 .mail-app .kv dd { line-height:19px; }
 .mail-app .team-assignment { display:flex; flex-direction:column; gap:7px; color:var(--muted); font-size:13px; }
 .mail-app select, .mail-app textarea { color:var(--fg); }
+.mail-app select option { background: var(--surface); color: var(--fg); }
 .mail-app .team-assignment select, .mail-app .member-add select { width:100%; min-width:0; border:1px solid var(--control-line); border-radius:8px; background:var(--bg); padding:8px; }
 .mail-app .mail-note-editor { display:flex; flex-direction:column; gap:8px; font-size:12.5px; }
 .mail-app .mail-note-editor label { display:flex; flex-direction:column; gap:6px; color:var(--muted); }
@@ -987,7 +989,7 @@ to { transform: scaleX(0); }
 .mail-app .brief-grid { align-items:start; }
 .mail-app .brief-grid .card { min-width:0; }
 .mail-app .brief .mgr-item b { font-size:13px; }
-.mail-app .brief .mgr-item span { max-width:100%; }
+.mail-app .brief .mgr-item > div span { max-width:100%; }
 .mail-app .full-work { grid-template-columns:minmax(0,1fr); }
 .mail-app .full-work > .cl-wrap { min-width:0; height:100%; }
 .mail-app .cl-wrap { grid-column:1/-1; }
@@ -1059,7 +1061,8 @@ to { transform: scaleX(0); }
 .mail-app .shortcuts-sheet dl > div { display:grid; grid-template-columns:130px minmax(0,1fr); gap:12px; padding:8px 0; font-size:13px; }
 .mail-app .shortcuts-sheet dd { margin:0; }
 .mail-app .toast { position:fixed; bottom:24px; }
-.mail-app .app:has(.mail-reader .dock.open) > .toast { top:72px; bottom:auto; }
+.mail-app .app:has(.mail-reader .dock.open) > .toast,
+.mail-app .app:has(.compose-pop:not(.compose-win-minimized)) > .toast { top:16px; bottom:auto; }
 .mail-app .toast .sr { white-space:normal; }
 .mail-app .toast kbd { color:inherit; background:transparent; }
 .mail-app .sample-label { position:absolute; right:22px; bottom:0; font-size:10px; line-height:12px; color:var(--faint); pointer-events:none; }
@@ -1115,12 +1118,13 @@ to { transform: scaleX(0); }
   .mail-app .dock-closed span { flex-basis:70%; }
   .mail-app .dock-closed small { padding-left:22px; flex:1; font-size:10px; }
   .mail-app .dock-closed kbd { display:none; }
-  .mail-app .dock-top { gap:4px; padding:6px; }
-  .mail-app .dock-top .seg { flex:1; }
-  .mail-app .dock-top .seg button { padding:0 8px; font-size:12px; }
-  .mail-app .dock-top .dock-from { flex-basis:100%; justify-content:flex-start; padding:2px 6px; }
-  .mail-app .dock-top > .btn { position:absolute; right:8px; }
-  .mail-app .mg-mail-compose { max-height:65%; position:relative; }
+  .mail-app .dock-top { gap:4px; padding:8px 10px; }
+  .mail-app .dock-top .seg { flex:0 1 auto; }
+  .mail-app .dock-top .seg button { padding:0 8px; font-size:12px; min-height:30px; }
+  .mail-app .dock-top .dock-from { flex-basis:100%; order:3; justify-content:flex-start; padding:2px 2px 0; }
+  .mail-app .dock-top .dock-win-actions { margin-left:auto; }
+  .mail-app .dock-top .dock-win-actions .btn.icon { min-width:34px; min-height:34px; width:34px; height:34px; }
+  .mail-app .mg-mail-compose:not(.compose-pop) { max-height:65%; position:relative; }
   .mail-app .dock textarea { min-height:100px; }
   .mail-app .dock-foot .meter { flex:1; font-size:11px; }
   .mail-app .dock-foot .saved { font-size:11px; }
@@ -1145,11 +1149,7 @@ to { transform: scaleX(0); }
 }
 @container app (max-width: 360px) {
   .mail-app .topbar .search-btn { gap: 6px; padding-inline: 8px; }
-  .mail-app .toolbar .tb-star { display: none; }
-  .mail-app .menu button.tb-narrow { display: flex; }
   .mail-app .toolbar .btn.sm { min-width: 44px; padding-inline: 6px; justify-content: center; }
-  .mail-app .toolbar :is(.tb-more-label, .tb-more-chevron) { display: none; }
-  .mail-app .toolbar .tb-more-icon { display: inline-flex; }
 }
 
 @media (prefers-reduced-motion:reduce) {
@@ -1765,16 +1765,44 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
 .mail-app .mbox-rename { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mail-app .set-connect { margin-top: 14px; }
 .mail-app .set-connect .form-card { background: var(--surface); border-radius: 18px; border-color: var(--line); }
-.mail-app .sig-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 18px; align-items: start; }
-.mail-app .sig-preview-box { background: var(--surface); border-radius: 16px; padding: 16px; }
-.mail-app .signature-preview-html { font-size: 13.5px; line-height: 1.6; }
+.mail-app .sig-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 20px; align-items: start; }
+.mail-app .sig-scope-bar, .mail-app .sig-mode-bar, .mail-app .sig-layout-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.mail-app .sig-scope-bar .muted { font-size: 12.5px; }
+.mail-app .sig-status-pill { margin-left: auto; }
+.mail-app .sig-mini-label { font-size: 12px; font-weight: 600; color: var(--faint); }
+.mail-app .sig-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 12px; }
+.mail-app .sig-form-grid .field { margin: 0; }
+.mail-app .sig-field-full { grid-column: 1 / -1; }
+.mail-app .sig-check-row { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 14px; font-size: 13px; color: var(--fg); cursor: pointer; }
+.mail-app .sig-check-row input { accent-color: var(--gold); width: 15px; height: 15px; }
+.mail-app .sig-plain-box { margin-bottom: 8px; }
+.mail-app .sig-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.mail-app .sig-surface-seg button { padding: 4px 10px; font-size: 12px; }
+.mail-app .sig-preview-box { background: var(--surface); border-radius: 16px; padding: 14px; }
+.mail-app .sig-preview-stage { border-radius: 12px; padding: 16px; transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease); }
+.mail-app .sig-preview-stage[data-surface="light"] { background: #ffffff; color: #1d160d; border: 1px solid #e6dfd2; }
+.mail-app .sig-preview-stage[data-surface="dark"] { background: #17130f; color: #faf2e9; border: 1px solid #3c332a; }
+.mail-app .sig-preview-stage[data-surface="dark"] .muted { color: #b4a697; }
+.mail-app .sig-preview-stage[data-surface="dark"] .sig-mock-body { color: #d3c6b7; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [style*="color:#1d160d"] { color: #faf2e9 !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [style*="color:#3d3329"] { color: #e2d6c7 !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [style*="color:#5f5444"] { color: #c7b9a7 !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [style*="color:#706554"] { color: #a89987 !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html :is([style*="color:#8a5a10"], [style*="color:#9a6008"]) { color: #f5c77a !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [style*="color:#13744f"] { color: #8cdab5 !important; }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [bgcolor="#1d160d"] { background-color: #2c231a !important; border: 1px solid rgb(251 176 64 / .35); }
+.mail-app .sig-preview-stage[data-surface="dark"] .signature-preview-html [bgcolor="#1d160d"] a { color: #fbb040 !important; }
+.mail-app .sig-mock-body { margin: 0; font-size: 13px; line-height: 1.5; color: #5f5444; }
+.mail-app .sig-preview-note { margin: 10px 0 0; font-size: 12px; color: var(--faint); }
+.mail-app .signature-preview-html { font-size: 13.5px; line-height: 1.55; overflow-x: auto; }
 .mail-app .signature-preview-html p { margin: 0 0 6px; }
-.mail-app .sig-brandline { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--gold-text); }
+.mail-app .sig-preview-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mail-app .sig-brandline { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--gold-text); }
 .mail-app .team-stack { display: flex; flex-direction: column; gap: 12px; }
 .mail-app .team-card { padding: 0; border-radius: 18px; background: var(--surface); overflow: hidden; }
 .mail-app .team-card-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .mail-app .team-card-head b { display: block; font-size: 14px; font-weight: 650; }
-.mail-app .team-card-head span { display: block; font-size: 12px; color: var(--faint); }
+.mail-app .team-card-head > div span { display: block; font-size: 12px; color: var(--faint); }
 .mail-app .mode-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
 .mail-app .mode-card { text-align: left; border: 1px solid var(--line); border-radius: 16px; padding: 10px; background: var(--surface); transition: border-color var(--t1) var(--ease), box-shadow var(--t1) var(--ease), transform var(--t1) var(--ease); }
 .mail-app .mode-card:hover { border-color: var(--line-2); transform: translateY(-1px); }
@@ -1996,7 +2024,7 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
   .mail-app .templates-wrap[data-view="detail"] > .list { display: none; }
   .mail-app .templates-wrap[data-view="list"] > .main { display: none !important; }
   .mail-app .cl-detail, .mail-app .tpl-page, .mail-app .drafts-in { padding: 16px 12px 32px; }
-  .mail-app .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mail-app .kpis, .mail-app .sig-form-grid { grid-template-columns: minmax(0, 1fr); }
   .mail-app .tbl .hide-sm { display: none; }
   .mail-app .set-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mail-app .set-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; scrollbar-width: none; }
@@ -2040,5 +2068,196 @@ html[data-mail-theming]::view-transition-new(root) { z-index: 1; }
 /* Account menu: one link to Settings, where Appearance lives. */
 .mail-app .staff-account .menu-link { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; text-align: left; }
 .mail-app .staff-account .menu-link:hover { background: var(--raise); }
-/* A single mailbox is shown, not offered as a choice. */
+/* A single mailbox is shown, not offered as a choice. Multiple mailboxes use a themed menu. */
 .mail-app .mb-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-app .mb-menu { position: relative; min-width: 0; max-width: 100%; }
+.mail-app .list-meta-row .mb-menu { flex: 1; }
+.mail-app .view-head .mb-menu { flex: 0 1 auto; margin-left: 4px; }
+.mail-app .mb-menu > summary.mb-trigger { display: inline-flex; align-items: center; gap: 5px; width: auto; max-width: 100%; flex: initial; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 12.5px; color: var(--faint); transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease); }
+.mail-app .view-head .mb-menu > summary.mb-trigger { margin-left: 0; height: 30px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.mail-app .mb-menu > summary.mb-trigger:hover, .mail-app .mb-menu[open] > summary.mb-trigger { background: var(--raise); color: var(--fg); }
+.mail-app .mb-menu > summary.mb-trigger:focus-visible { outline-offset: 1px; }
+.mail-app .mb-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-app .mb-chevron { flex: none; transition: transform var(--t1) var(--ease); }
+.mail-app .mb-menu[open] .mb-chevron { transform: rotate(180deg); }
+.mail-app .mb-dropdown { left: 0; right: auto; min-width: 240px; max-width: min(320px, calc(100vw - 32px)); }
+.mail-app .mb-opt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mail-app .mb-opt b, .mail-app .mb-opt small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-app .mb-opt b { font-weight: 550; }
+.mail-app .mb-opt small { font-size: 11.5px; color: var(--faint); }
+.mail-app .menu .menu-check { margin-left: auto; color: var(--gold-2); flex: none; }
+
+/* Phones. The reader toolbar keeps Back, Reply, No reply needed, Archive and More; Star, Snooze, Assign
+   and client details sit inside More (MailReader .tb-phone). New email floats over the list. */
+.mail-app .menu .tb-phone { display: none; }
+.mail-app .menu .menu-next { margin-left: auto; color: var(--faint); }
+.mail-app .menu .menu-back { color: var(--muted); font-size: 12.5px; }
+.mail-app .fab-new { display: none; }
+@container app (max-width: 720px) {
+  .mail-app .toolbar :is(.tb-star, .snooze-wrap, .assign-wrap, .tb-insp) { display: none; }
+  .mail-app .menu .tb-phone { display: contents; }
+  .mail-app .list { position: relative; }
+  .mail-app .fab-new { display: inline-flex; position: absolute; z-index: 5; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); height: 48px; min-height: 48px; padding: 0 18px 0 16px; gap: 8px; border-radius: 999px; font-weight: 600; box-shadow: var(--shadow-dialog); }
+  .mail-app .work > .list .list-scroll { padding-bottom: 84px; }
+  .mail-app .app:has(.work[data-view="list"] .fab-new) > .toast { bottom: 80px; }
+
+  /* Compact rows: name and time, subject, then the preview with its marks on the same line. */
+  .mail-app .work > .list .row { padding: 10px 12px; margin-bottom: 6px; }
+  .mail-app .work > .list .row-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+  .mail-app .work > .list :is(.row-top, .row-subj) { grid-column: 1 / -1; }
+  .mail-app .work > .list .row-subj { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-app .work > .list .row-snip { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-app .work > .list .row-foot { grid-column: 2; margin-top: 0; flex-wrap: nowrap; }
+  .mail-app .work > .list .row-subj + .row-foot { grid-column: 1 / -1; margin-top: 4px; }
+
+  /* Quick replies scroll sideways: a wider fade and snapping say there is more. */
+  .mail-app .dock-pills { scroll-snap-type: x proximity; scroll-padding-inline: 10px; -webkit-mask-image: linear-gradient(to right, #000 78%, transparent); mask-image: linear-gradient(to right, #000 78%, transparent); }
+  .mail-app .dock-pills > * { scroll-snap-align: start; }
+  .mail-app .compose-layer .compose-pop.compose-win-floating,
+  .mail-app .compose-layer .compose-pop.compose-win-expanded { inset: auto 8px 8px 8px; right: 8px; left: 8px; bottom: 8px; width: auto; height: min(84dvh, 620px); max-height: 84dvh; transform: none !important; border-radius: 20px; }
+  .mail-app .compose-layer .compose-pop.has-tray { bottom: 60px; max-height: calc(84dvh - 52px); }
+  .mail-app .compose-tray { left: 8px; right: 8px; bottom: 10px; max-width: none; flex-direction: row; justify-content: flex-start; }
+  .mail-app .app:has(.compose-tray) .fab-new { bottom: 64px; }
+}
+
+/* ===== Booking Desk: Floating pop-out composer & minimised tabs ===== */
+.mail-app .compose-layer { position: fixed; inset: 0; pointer-events: none; z-index: 38; }
+.mail-app .compose-layer .compose-pop {
+  pointer-events: auto;
+  position: fixed;
+  right: 20px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  width: min(680px, calc(100vw - 40px));
+  height: min(560px, calc(100dvh - 80px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line-2);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  animation: mail-pop-in var(--t2) var(--ease);
+}
+.mail-app .compose-layer .compose-pop.has-tray { bottom: 68px; max-height: calc(100dvh - 84px); }
+.mail-app .compose-layer .compose-pop.compose-win-expanded {
+  right: 50%;
+  bottom: 50%;
+  transform: translate(50%, 50%);
+  width: min(920px, calc(100vw - 48px));
+  height: min(84dvh, 760px);
+  max-height: 84dvh;
+}
+.mail-app .compose-layer .compose-pop.compose-win-expanded.has-tray {
+  bottom: calc(50% + 22px);
+  max-height: calc(100dvh - 104px);
+}
+.mail-app .compose-layer .compose-pop.compose-win-minimized { display: none; }
+.mail-app .compose-pop .dock-top { flex: none; align-items: center; padding: 10px 12px 9px 16px; border-bottom: 1px solid var(--line); background: var(--surface); user-select: none; }
+.mail-app .compose-pop.compose-win-floating .dock-top { cursor: grab; touch-action: none; }
+.mail-app .compose-pop.compose-win-floating .dock-top:active { cursor: grabbing; }
+.mail-app .compose-pop .dock-top :is(button, input, select, a, label) { cursor: pointer; }
+.mail-app .compose-pop.compose-sheet .dock-top { border-bottom: 0; padding: 12px 12px 10px 20px; }
+.mail-app .compose-pop .dock-top .dock-from { flex: 0 1 auto; margin-left: auto; }
+.mail-app .dock-win-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; flex: none; }
+.mail-app .compose-pop.compose-sheet .dock-win-actions { margin-left: auto; }
+.mail-app .compose-pop .dock-to { flex: none; padding: 8px 16px 4px; border-bottom: 1px solid var(--line); }
+.mail-app .compose-pop .compose-addresses { flex: none; padding: 5px 16px; border-bottom: 1px solid var(--line); }
+.mail-app .compose-pop .fmt-bar { flex: none; padding: 6px 12px 4px; }
+.mail-app .compose-pop.compose-sheet .fmt-bar { border-top: 1px solid var(--line); }
+.mail-app .compose-pop textarea { flex: 1 1 180px; min-height: 160px; padding: 10px 16px 14px; resize: none; overflow-y: auto; }
+.mail-app .compose-pop.compose-sheet textarea { padding: 10px 22px 14px; }
+.mail-app .compose-pop :is(.sig-toggle, .compose-quote-note, .compose-files, .alert, .compose-suggest) { flex: none; }
+.mail-app .compose-pop .compose-files { max-height: 92px; overflow-y: auto; }
+.mail-app .compose-pop .dock-foot { flex: none; padding: 10px 14px; background: var(--bg); }
+.mail-app .compose-tray {
+  position: fixed;
+  right: 20px;
+  bottom: 14px;
+  z-index: 39;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 40px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.mail-app .compose-tab {
+  display: inline-flex;
+  align-items: center;
+  min-width: 156px;
+  max-width: 244px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--side);
+  color: var(--side-fg);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  flex: none;
+  animation: mail-pop-in var(--t1) var(--ease);
+}
+.mail-app .compose-tab-open {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 11px;
+  text-align: left;
+  color: inherit;
+  transition: background-color var(--t1) var(--ease);
+}
+.mail-app .compose-tab-open:hover { background: var(--side-2); }
+.mail-app .compose-tab-open .ic { color: var(--gold); flex: none; }
+.mail-app .compose-tab-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mail-app .compose-tab-text b,
+.mail-app .compose-tab-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-app .compose-tab-text b { font-size: 12.5px; line-height: 1.2; font-weight: 600; }
+.mail-app .compose-tab-text small { font-size: 10.5px; line-height: 1.2; color: var(--side-mute); }
+.mail-app .compose-tab-close {
+  width: 30px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--side-mute);
+  border-left: 1px solid var(--side-3);
+  flex: none;
+  transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease);
+}
+.mail-app .compose-tab-close:hover { background: var(--side-2); color: #fff; }
+@keyframes mail-pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+/* ===== Booking Desk: Advert tagging bar & searchable booking menu ===== */
+.mail-app .bk-tag-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--muted); }
+.mail-app .bk-tag-meta { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.mail-app .bk-tag-meta .ic { color: var(--gold-2); flex: none; }
+.mail-app .bk-tag-btn { height: 28px; min-height: 28px; padding: 0 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.mail-app .tag-chip { cursor: pointer; }
+.mail-app .tag-chip:hover { border-color: var(--faint); color: var(--fg); }
+.mail-app .tag-menu-wrap:not(.tag-menu-right) .tag-menu { left: 0; right: auto; }
+.mail-app .tag-menu { min-width: 290px; max-width: min(360px, calc(100vw - 32px)); padding: 8px; }
+.mail-app .tag-menu-search { display: flex; align-items: center; gap: 7px; padding: 0 9px; height: 32px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--muted); }
+.mail-app .tag-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12.5px; color: var(--fg); }
+.mail-app .tag-menu-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.mail-app .tag-opt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mail-app .tag-opt b, .mail-app .tag-opt small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-app .tag-opt b { font-size: 13px; font-weight: 600; color: var(--fg); }
+.mail-app .tag-opt small { font-size: 11px; color: var(--faint); }
+.mail-app .tag-menu-empty { margin: 0; padding: 14px 10px; text-align: center; font-size: 12.5px; color: var(--faint); }
+.mail-app .tag-insp-btn { width: 100%; justify-content: space-between; }
+/* Touch screens have no keyboard to hint at. The shortcuts sheet still lists them for a paired keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .mail-app kbd:not(.shortcuts-sheet kbd) { display: none; }
+}
+/* Phones: the reader slides in from the right and back out on Back. */
+@media (max-width: 720px) {
+  ::view-transition-new(.mail-open) { animation: 240ms cubic-bezier(.2, 0, 0, 1) both mail-vt-slide-in; }
+  ::view-transition-old(.mail-close-out) { animation: 200ms cubic-bezier(.4, 0, 1, 1) both mail-vt-slide-out; }
+}
+@keyframes mail-vt-slide-in { from { opacity: 0; transform: translateX(28%); } }
+@keyframes mail-vt-slide-out { to { opacity: 0; transform: translateX(28%); } }

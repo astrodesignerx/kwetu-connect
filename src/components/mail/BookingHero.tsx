@@ -18,8 +18,8 @@ const ADVERT: Record<ReturnType<typeof advertState>, string> = {
 const PICTURE = /\.(png|jpe?g|webp)$/i;
 
 /** The booking a conversation is about: its advert on the screen, where and when it plays, and how far it has got. */
-export default function BookingHero({ booking: b, client, data, today, onClient }: {
-  booking: Booking; client: Client | null; data: MailDirectory; today: string; onClient?: (id: string) => void;
+export default function BookingHero({ booking: b, client, data, today, onClient, tagBar }: {
+  booking: Booking; client: Client | null; data: MailDirectory; today: string; onClient?: (id: string) => void; tagBar?: React.ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const business = data.advertisers.find((a) => a.id === b.advertiserId)?.business || client?.advertiser.business || b.reference;
@@ -77,6 +77,7 @@ export default function BookingHero({ booking: b, client, data, today, onClient 
           : <ol className="bk-steps" aria-label="Booking progress">{STEPS.map(([status, label], i) => <li key={status} data-step={i < at ? "done" : i === at ? "now" : "next"} aria-current={i === at ? "step" : undefined}><i>{i < at && <MailIcon name="check" size="xs" />}</i>{label}</li>)}</ol>}
       </div>
     </section>
+    {tagBar}
     <a className="bk-next" href={action.href}>
       <span className="bk-next-icon"><MailIcon name="bolt" size="sm" /></span>
       <span className="bk-next-text"><b>{action.label}</b><small>{nextSub}</small></span>

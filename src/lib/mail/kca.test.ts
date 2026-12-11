@@ -27,6 +27,38 @@ describe("KCA conversation matching",() => {
     expect(match({subject:"New enquiry",addresses:["new@example.net"]}).client).toBeNull();
     expect(match({subject:"KCA-UNKNOWN123",addresses:["david@example.com"]}).unknownReference).toBe("KCA-UNKNOWN123");
   });
+  it("excludes own staff addresses and automated senders, and only shows bookings when advert-relevant", () => {
+    const scoped = matchIndex(data, [], ["david@example.com"]);
+    // NovaCloud verification code mentioning our own mailbox address must never match a booking.
+    const verify = scoped({ subject: "Verification code: 482910", text: "Your NovaCloud code for david@example.com", addresses: ["noreply@novacloud.test", "david@example.com"] });
+    expect(verify.client).toBeNull();
+    expect(verify.booking).toBeNull();
+    // An automated sender matching a client domain/localpart is also ignored.
+    const auto = match({ subject: "Weekly notice", text: "Hello", addresses: ["no-reply@example.com"] });
+    expect(auto.client).toBeNull();
+    // A known client writing about an unrelated topic shows the client, without surfacing a random booking.
+    const unrelated = match({ subject: "Happy holidays", text: "Wishing the team a great weekend.", addresses: ["david@example.com"] });
+    expect(unrelated.client?.advertiser.name).toBe("David Otieno");
+    expect(unrelated.by).toBe("email");
+    expect(unrelated.booking).toBeNull();
+    expect(unrelated.bookingBy).toBeNull();
+    // Adding advert context or attachment shows the matching advert booking.
+    const relevant = match({ subject: "Updated artwork", text: "Here is the MP4 file.", addresses: ["david@example.com"], attachments: ["spot.mp4"] });
+    expect(relevant.booking?.advertiserId).toBe(relevant.client?.advertiser.id);
+    expect(relevant.bookingBy).toBe("advert");
+  });
+  it("supports pinning and dismissing a booking by hand", () => {
+    const reference = data.bookings[0].reference;
+    const pinned = match({ subject: "Unrelated notice", text: "Nothing here", addresses: [], manualRef: reference });
+    expect(pinned.booking?.reference).toBe(reference);
+    expect(pinned.by).toBe("manual");
+    expect(pinned.bookingBy).toBe("manual");
+    const dismissed = match({ subject: reference, text: "Advert", addresses: ["david@example.com"], manualRef: "" });
+    expect(dismissed.booking).toBeNull();
+    expect(dismissed.bookingBy).toBeNull();
+    expect(dismissed.dismissed).toBe(true);
+    expect(dismissed.client?.advertiser.name).toBe("David Otieno");
+  });
   it("groups repeated booking contacts without changing or double counting bookings",() => {
     const d=structuredClone(data);const first=d.advertisers[0];d.advertisers.push({...first,id:"second",email:first.email.toUpperCase()});
     d.bookings.push({...d.bookings[0],id:"second-b",reference:"KCA-SECOND",advertiserId:"second"});

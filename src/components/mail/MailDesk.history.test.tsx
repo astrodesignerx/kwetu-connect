@@ -8,10 +8,10 @@ import { mailFollowUps, mailWaiting, mailWorkspace } from "@/app/mail/kca-action
 import { readMailHref } from "./mail-url";
 
 vi.mock("@/app/mail/actions", () => ({
-  mailAct:vi.fn(), mailDeleteDraft:vi.fn(), mailDrafts:vi.fn(), mailFolders:vi.fn(), mailList:vi.fn(), mailMove:vi.fn(), mailSaveDraft:vi.fn(), mailStatus:vi.fn(), mailThread:vi.fn(), mailUndoMove:vi.fn(),
+  mailAct:vi.fn(), mailBootstrap:undefined, mailDeleteDraft:vi.fn(), mailDrafts:vi.fn(), mailFolders:vi.fn(), mailList:vi.fn(), mailMove:vi.fn(), mailSaveDraft:vi.fn(), mailStatus:vi.fn(), mailThread:vi.fn(), mailUndoMove:vi.fn(),
 }));
 vi.mock("@/app/mail/kca-actions", () => ({
-  mailAssigned:vi.fn(), mailDone:vi.fn(), mailSnoozed:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSnooze:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
+  mailAssigned:vi.fn(), mailBriefing:undefined, mailDone:vi.fn(), mailSnoozed:vi.fn(), mailFollowUps:vi.fn(), mailRemind:vi.fn(), mailSavePersonalSignature:vi.fn(), mailSaveSignature:vi.fn(), mailSignatureSettings:vi.fn(), mailSnooze:vi.fn(), mailTagBooking:vi.fn(), mailUndoDone:vi.fn(), mailWaiting:vi.fn(), mailWorkspace:vi.fn(),
 }));
 vi.mock("@/app/manage/auth-actions", () => ({ signOut:vi.fn(), signOutOfMail:vi.fn() }));
 

@@ -1,4 +1,5 @@
 import type { ParsedMessage } from "@/lib/mail/client";
+import { parseSignatureCard, renderBrandSignatureHtml } from "@/lib/mail/signature";
 
 export function replyRecipients(kind: "reply" | "replyAll" | "forward", message: Pick<ParsedMessage, "from" | "replyTo" | "to" | "cc">, mailbox: string) {
   if (kind === "forward") return { to: "", cc: "" };
@@ -132,7 +133,12 @@ function formatInline(line: string): string {
     .replace(/\u0000(\d+)\u0000/g, (_, i: string) => kept[Number(i)]);
 }
 /** A mailbox signature under the message, above any quoted email. */
-export const signatureHtml = (signature: string) => signature.trim() ? `<div class="kca-signature" style="margin-top:18px">${textToHtml(signature)}</div>` : "";
+export function signatureHtml(signature: string, options?: { logoUrl?: string }): string {
+  if (!signature.trim()) return "";
+  const card = parseSignatureCard(signature);
+  if (card) return renderBrandSignatureHtml(card, options);
+  return `<div class="kca-signature" style="margin-top:18px">${textToHtml(signature)}</div>`;
+}
 
 /** The earlier message under a reply or forward, quoted the usual way. */
 export function quoteBlock(m: { from: { name: string; address: string }[]; date: string | null; html: string | null; text: string }): string {
@@ -187,6 +193,8 @@ export function avatarTone(seed: string): AvatarTone {
 /** Semantic stage badge tone matching the Booking Desk palette: Quote=blue, Approved=violet, Paid=amber, Live=green. */
 export const stageTone = (status: string) => ({ Quote: "stage-quote", Approved: "stage-approved", Paid: "stage-paid", Live: "stage-live", Cancelled: "stage-cancelled" }[status] ?? "stage-done");
 export const stageLabel = (status: string) => status === "Live" ? "On air" : status;
+
+export const SHOW_QUICK_REPLIES = false;
 
 /** Day number and short uppercase month for a calendar date tile ("1", "DEC"). */
 export function dayTile(iso: string): { day: string; month: string } {
