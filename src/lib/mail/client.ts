@@ -333,6 +333,12 @@ export function extractSnippet(source: Buffer): string {
   return (hit.plain ?? hit.html ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
 }
 
+export function hasAttachment(node: { disposition?: string; childNodes?: unknown[] } | undefined): boolean {
+  if (!node) return false;
+  if (node.disposition === "attachment") return true;
+  return (node.childNodes ?? []).some((n) => hasAttachment(n as { disposition?: string; childNodes?: unknown[] }));
+}
+
 export const normaliseSubject = (s: string) => s.replace(/^\s*((re|fwd?|aw|sv)\s*:\s*)+/i, "").trim().toLowerCase();
 
 /** The raw source of one message. */

@@ -1,9 +1,12 @@
 import { requireStaff } from "@/lib/auth/server";
 import { listAccounts, type AccountView } from "@/lib/mail/accounts";
+import { readCachedBootstrap, readCachedBriefing, type CachedBootstrap, type CachedBriefing } from "@/lib/mail/cache";
+import type { Special } from "@/lib/mail/client";
 import { encryptionConfigured } from "@/lib/mail/crypto";
 import { mailDemoEnabled } from "@/lib/mail/demo";
 import { seedDemoMailboxes } from "@/lib/mail/demo-sharing";
 import { listDrafts, type SavedDraft } from "@/lib/mail/drafts";
+import { listMeta } from "@/lib/mail/kca-data";
 import { loadMailWorkspace, type MailWorkspaceData } from "@/lib/mail/workspace";
 import { readMailHref } from "@/components/mail/mail-url";
 import MailDesk from "@/components/mail/MailDesk";
@@ -12,6 +15,14 @@ import MailDesk from "@/components/mail/MailDesk";
 export const maxDuration = 60;
 
 type Search = Record<string, string | string[] | undefined>;
+const CACHE_SPECIAL: Record<string, Special> = {
+  Inbox: "inbox",
+  Sent: "sent",
+  Archive: "archive",
+  Spam: "spam",
+  Bin: "trash",
+  Starred: "starred",
+};
 
 export default async function MailPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaff("/mail");
@@ -30,15 +41,31 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   </section>;
   // The address names the view, mailbox and open conversation, so a reload or shared link lands in the same place.
   const at = readMailHref(params, accounts.map((a) => a.id));
+  const activeAccount = accounts.find((a) => a.id === at.accountId);
+  const cacheSpecial = CACHE_SPECIAL[at.view];
   let initialWorkspace: MailWorkspaceData | null = null;
   let initialDrafts: SavedDraft[] | null = null;
+  let initialBootstrap: CachedBootstrap | null = null;
+  let initialBriefing: CachedBriefing | null = null;
   if (at.accountId) {
-    const [ws, dr] = await Promise.allSettled([
+    const canBootstrapCache = !demo && !!activeAccount && !!cacheSpecial && at.filter !== "snoozed";
+    const prefetchBriefing = async () => {
+      if (demo) return null;
+      const entries = await Promise.all(accounts.map(async (a) => [a.id, await listMeta(staff.email, a.id).catch(() => [])] as const));
+      return readCachedBriefing(accounts, new Map(entries));
+    };
+    const [ws, dr, boot, brief] = await Promise.allSettled([
       loadMailWorkspace(staff.email, at.accountId),
       listDrafts(staff.email, at.accountId),
+      canBootstrapCache
+        ? readCachedBootstrap(at.accountId, activeAccount!.email, cacheSpecial, { text: at.search, unread: at.filter === "unread", flagged: at.view === "Starred" || at.filter === "starred" }, 40)
+        : Promise.resolve(null),
+      prefetchBriefing(),
     ]);
     if (ws.status === "fulfilled") initialWorkspace = ws.value;
     if (dr.status === "fulfilled") initialDrafts = dr.value;
+    if (boot.status === "fulfilled") initialBootstrap = boot.value;
+    if (brief.status === "fulfilled") initialBriefing = brief.value;
   }
-  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={at.search} initialLocation={at} initialWorkspace={initialWorkspace} initialDrafts={initialDrafts} />;
+  return <MailDesk me={staff.email} demo={demo} initialAccounts={accounts} initialQuery={at.search} initialLocation={at} initialWorkspace={initialWorkspace} initialDrafts={initialDrafts} initialBootstrap={initialBootstrap} initialBriefing={initialBriefing} />;
 }

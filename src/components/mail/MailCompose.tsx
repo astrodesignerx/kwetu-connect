@@ -6,6 +6,7 @@ import type { Client } from "@/lib/mail/kca";
 import { mailRequest } from "./mail-request";
 import { REMIND_DAYS, SHOW_QUICK_REPLIES, avatarTone, fileSize, initials, signatureHtml, splitAddresses, textToHtml } from "./mail-format";
 import { signatureSummary } from "@/lib/mail/signature";
+import { defaultTemplateCard, isBrandedTemplate, parseTemplateCard, renderBrandedEmailHtml, templatePreviewText, type EmailTemplateAccent, type EmailTemplateCard, type EmailTemplateTheme } from "@/lib/mail/template-card";
 import MailIcon from "./MailIcon";
 import { holdSend } from "./send-hold";
 import type { ReplyKind } from "./MailReader";
@@ -19,10 +20,14 @@ const LIST_PREFIX = /^(\s*)(?:[-*\u2022]|\d{1,3}[.)])\s+/;
 export default function MailCompose({ accountId, from, draft, onSent, onClose, templates = [], clients = [], modes, onHold, signature = "", windowMode, onMinimize, onToggleExpand, onSummary, onAttention, ref }: { accountId: string; from: string; draft: Draft; onSent: () => void; onClose: () => void; templates?: Template[]; clients?: Client[]; modes?: Partial<Record<ReplyKind,Draft>>; onHold?: (undo:()=>void)=>void; signature?: string; windowMode?: ComposeWindowMode; onMinimize?: () => void; onToggleExpand?: () => void; onSummary?: (summary: { title: string; status: string }) => void; onAttention?: () => void; ref?: React.Ref<MailComposeHandle> }) {
   const label = useId();
   const [id] = useState(() => draft.saved?.id ?? crypto.randomUUID());
-  const [data, setData] = useState<DraftData>(() => ({ title: draft.title, to: draft.to, cc: draft.cc, subject: draft.subject, body: draft.body ?? "", quoted: draft.quoted, inReplyTo: draft.inReplyTo, references: draft.references, answers: draft.answers, uploadIds: draft.uploadIds ?? [], noSignature: draft.noSignature, remindDays: draft.remindDays }));
+  const [data, setData] = useState<DraftData>(() => ({ title: draft.title, to: draft.to, cc: draft.cc, subject: draft.subject, body: draft.body ?? "", quoted: draft.quoted, inReplyTo: draft.inReplyTo, references: draft.references, answers: draft.answers, uploadIds: draft.uploadIds ?? [], noSignature: draft.noSignature, remindDays: draft.remindDays, templateCard: draft.templateCard }));
   const [holding, setHolding] = useState(false);
   const [showCc, setShowCc] = useState(!!draft.cc);
   const [toFocus, setToFocus] = useState(false);
+  const [showBrandPreview, setShowBrandPreview] = useState(false);
+  const [editBrandCard, setEditBrandCard] = useState(false);
+  const [brandSurface, setBrandSurface] = useState<"light" | "dark">("light");
+  const lastTemplateBody = useRef<string>(draft.templateCard ? (draft.body ?? "") : "");
   const cancelHold = useRef<(() => boolean) | null>(null);
   const undoHold = useRef<(() => void) | null>(null);
   const [files, setFiles] = useState<UploadView[]>([]);
@@ -83,6 +88,37 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
     const start = body.current?.selectionStart ?? current.current.body.length, end = body.current?.selectionEnd ?? start;
     change({body:current.current.body.slice(0,start) + text + current.current.body.slice(end)});
     requestAnimationFrame(() => { body.current?.focus(); body.current?.setSelectionRange(start+text.length,start+text.length); });
+  }
+  function applyTemplate(t: Template) {
+    const parsed = parseTemplateCard(t.body);
+    if (parsed) {
+      const canReplace = !current.current.body.trim() || current.current.body === lastTemplateBody.current;
+      const nextBody = canReplace ? parsed.body : current.current.body;
+      lastTemplateBody.current = nextBody;
+      change({
+        templateCard: parsed,
+        body: nextBody,
+        ...(!current.current.subject.trim() && parsed.heading ? { subject: parsed.heading } : {}),
+      });
+      requestAnimationFrame(() => body.current?.focus());
+    } else {
+      insert(t.body);
+    }
+  }
+  function toggleLetterhead() {
+    if (current.current.templateCard) {
+      setShowBrandPreview(false);
+      setEditBrandCard(false);
+      change({ templateCard: undefined });
+      return;
+    }
+    const card = defaultTemplateCard({ heading: current.current.subject.trim() || "Campaign update" });
+    change({ templateCard: card });
+    setEditBrandCard(true);
+  }
+  function patchBrandCard(part: Partial<EmailTemplateCard>) {
+    if (!current.current.templateCard) return;
+    change({ templateCard: { ...current.current.templateCard, ...part } });
   }
   /** Formatting is written as text the reader can see, and becomes HTML when the email is sent. */
   function wrap(before: string, after: string, placeholder: string, select?: [number, number]) {
@@ -205,7 +241,11 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
       setHolding(false); undoHold.current = null;
       if (!released) return;
       const value = current.current;
-      const html = textToHtml(value.body) + (value.noSignature ? "" : signatureHtml(signature)) + (value.quoted ?? "");
+      const sig = value.noSignature ? "" : signatureHtml(signature);
+      const bodyHtml = value.templateCard
+        ? renderBrandedEmailHtml(value.templateCard, value.body, { signatureHtml: sig })
+        : textToHtml(value.body) + sig;
+      const html = bodyHtml + (value.quoted ?? "");
       const result = await mailSend({ accountId, draftId: id, expectedVersion: row.row_version, to: splitAddresses(value.to), cc: splitAddresses(value.cc), subject: value.subject, html, inReplyTo: value.inReplyTo, references: value.references, answers: value.answers, uploadIds: value.uploadIds, remindDays: value.remindDays });
       if (result.ok) onSent();
       else { setError(result.error); if (/already started|could not be confirmed/.test(result.error)) { blocked.current = true; setStopped(true); } }
@@ -266,7 +306,58 @@ export default function MailCompose({ accountId, from, draft, onSent, onClose, t
       <button type="button" className="btn ghost icon" disabled={readOnly} aria-label="Link" title="Link" onMouseDown={(e) => e.preventDefault()} onClick={link}><MailIcon name="link" size="sm" /></button>
       <button type="button" className="btn ghost icon" disabled={readOnly} aria-label="Bulleted list" title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => listLines(false)}><MailIcon name="list" size="sm" /></button>
       <button type="button" className="btn ghost icon" disabled={readOnly} aria-label="Numbered list" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => listLines(true)}><MailIcon name="numbers" size="sm" /></button>
+      <details className="menu-wrap compose-tpl-menu">
+        <summary className="btn ghost sm tpl-pick-btn" aria-label="Insert email template" title="Apply an email template or KCA letterhead"><MailIcon name="templates" size="xs" /><span>Template</span><MailIcon name="down" size="xs" /></summary>
+        <div className="menu tpl-pick-dropdown" role="menu" aria-label="Email templates">
+          <button type="button" role="menuitem" disabled={readOnly} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); toggleLetterhead(); }}>
+            <MailIcon name="compose" size="xs" />
+            <span>{data.templateCard ? "Remove branded design" : "Wrap in KCA letterhead"}</span>
+          </button>
+          {templates.length > 0 && <hr />}
+          {templates.map((t) => {
+            const branded = isBrandedTemplate(t.body);
+            return <button key={t.id} type="button" role="menuitem" disabled={readOnly} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); applyTemplate(t); }}>
+              <span className="tpl-pick-item">
+                <b>{t.name}{branded && <span className="pill mute tpl-kind-pill">Branded</span>}</b>
+                <small>{templatePreviewText(t.body).slice(0, 72)}</small>
+              </span>
+            </button>;
+          })}
+        </div>
+      </details>
     </div>
+    {data.templateCard && <div className="compose-brand-wrap">
+      <div className="compose-brand-bar">
+        <span className="pill stage stage-paid">{data.templateCard.theme}</span>
+        <b className="compose-brand-title">{data.templateCard.heading || "Branded KCA email"}</b>
+        <div className="compose-brand-actions">
+          <button type="button" className="btn ghost sm" aria-pressed={showBrandPreview} onClick={() => setShowBrandPreview((v) => !v)}><MailIcon name="eye" size="xs" />Preview</button>
+          <button type="button" className="btn ghost sm" aria-pressed={editBrandCard} disabled={readOnly} onClick={() => setEditBrandCard((v) => !v)}>Edit design</button>
+          <button type="button" className="btn ghost sm" disabled={readOnly} onClick={() => { setShowBrandPreview(false); setEditBrandCard(false); change({ templateCard: undefined }); }}>Remove</button>
+        </div>
+      </div>
+      {editBrandCard && <div className="compose-brand-edit">
+        <label className="field"><span>Layout</span><select value={data.templateCard.theme} disabled={readOnly} onChange={(e) => patchBrandCard({ theme: e.target.value as EmailTemplateTheme })}><option value="letterhead">Letterhead</option><option value="spotlight">Spotlight</option><option value="quote">Quote card</option><option value="minimal">Minimal</option></select></label>
+        <label className="field"><span>Colour</span><select value={data.templateCard.accent} disabled={readOnly} onChange={(e) => patchBrandCard({ accent: e.target.value as EmailTemplateAccent })}><option value="gold">Gold</option><option value="emerald">Emerald</option><option value="obsidian">Obsidian</option></select></label>
+        <label className="field"><span>Header tag</span><input type="text" maxLength={80} value={data.templateCard.eyebrow} disabled={readOnly} onChange={(e) => patchBrandCard({ eyebrow: e.target.value })} /></label>
+        <label className="field"><span>Greeting</span><input type="text" maxLength={100} value={data.templateCard.greeting} disabled={readOnly} onChange={(e) => patchBrandCard({ greeting: e.target.value })} /></label>
+        <label className="field sig-field-full"><span>Headline</span><input type="text" maxLength={140} value={data.templateCard.heading} disabled={readOnly} onChange={(e) => patchBrandCard({ heading: e.target.value })} /></label>
+        <label className="field"><span>Button text</span><input type="text" maxLength={60} value={data.templateCard.ctaLabel} disabled={readOnly} onChange={(e) => patchBrandCard({ ctaLabel: e.target.value })} /></label>
+        <label className="field"><span>Button link</span><input type="text" maxLength={240} value={data.templateCard.ctaUrl} disabled={readOnly} onChange={(e) => patchBrandCard({ ctaUrl: e.target.value })} /></label>
+      </div>}
+      {showBrandPreview && <div className="compose-brand-preview">
+        <div className="compose-brand-prev-head">
+          <span>Card preview</span>
+          <div className="client-seg sig-surface-seg" role="group" aria-label="Compose card preview background">
+            <button type="button" aria-pressed={brandSurface === "light"} onClick={() => setBrandSurface("light")}>Light</button>
+            <button type="button" aria-pressed={brandSurface === "dark"} onClick={() => setBrandSurface("dark")}>Dark</button>
+          </div>
+        </div>
+        <div className="sig-preview-stage tpl-email-stage" data-surface={brandSurface}>
+          <div className="tpl-email-render" dangerouslySetInnerHTML={{ __html: renderBrandedEmailHtml(data.templateCard, data.body, { preview: true, signatureHtml: data.noSignature ? "" : signatureHtml(signature, { logoUrl: "/images/kca-mail-mark.png" }) }) }} />
+        </div>
+      </div>}
+    </div>}
     <label className="sr" htmlFor={`${label}-body`}>Message</label><textarea id={`${label}-body`} ref={body} name="body" aria-label="Message" placeholder={isSheet ? "Write your message" : "Write your reply"} rows={isSheet ? 7 : 4} maxLength={500000} value={data.body} disabled={readOnly} onChange={(e) => change({body:e.target.value})} autoFocus={!isSheet || !!data.to} data-autofocus={!isSheet || !!data.to || undefined}/>
     {signature.trim() && <label className="sig-toggle"><input type="checkbox" checked={!data.noSignature} disabled={readOnly} onChange={(e) => change({ noSignature: !e.target.checked || undefined })} /><span>Signature</span><span className="sig-preview">{signatureSummary(signature)}</span></label>}
     {data.quoted && <p className="compose-quote-note">The earlier message is included below yours.{data.title === "Forward" ? " Attach any files you want to forward." : ""}</p>}

@@ -1,5 +1,6 @@
 import { accountsToWatch, recordSync } from "./accounts";
-import { classify, explain, pathOf, withImap } from "./client";
+import { syncAccountCache } from "./cache";
+import { explain, withImap } from "./client";
 import { cleanUploads } from "./drafts";
 
 export async function watchMail(budgetMs = 45_000) {
@@ -15,10 +16,8 @@ export async function watchMail(budgetMs = 45_000) {
     await Promise.all(accounts.map(async (a) => {
       try {
         const unread = await withImap(a, async (client) => {
-          const inbox = pathOf(classify(await client.list()), "inbox") ?? "INBOX";
-          const status = await client.status(inbox, { unseen: true });
-          if (!status) throw new Error("Mailbox status unavailable");
-          return status.unseen ?? 0;
+          const synced = await syncAccountCache(a, client, { includeSent: true, maxWindow: 120 });
+          return synced.unread;
         }, Math.min(8_000, deadline - Date.now() - 1000));
         await recordSync(a.id, unread, null);
       } catch (e) {

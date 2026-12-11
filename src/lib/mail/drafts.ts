@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mailDb, mailMemoryMode } from "./db";
 import { loadAccount } from "./accounts";
 import { MailError, MAX_ATTACHMENT_BYTES } from "./client";
+import { normaliseTemplateCard, type EmailTemplateCard } from "./template-card";
 
 export interface DraftData {
   title: string; to: string; cc: string; subject: string; body: string;
@@ -9,6 +10,7 @@ export interface DraftData {
   answers?: { mailbox: string; uid: number }; uploadIds: string[];
   /** Leave the mailbox signature off this email. */ noSignature?: boolean;
   /** Days after sending to list it under No reply yet. */ remindDays?: number;
+  /** Optional KCA branded email template wrapper applied on send. */ templateCard?: EmailTemplateCard;
 }
 export interface SavedDraft {
   id: string; owner_email: string; mailbox_id: string; data: DraftData;
@@ -34,6 +36,9 @@ function failed(error: unknown): never {
 }
 function cleanData(input: DraftData): DraftData {
   const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+  const templateCard = input.templateCard && typeof input.templateCard === "object" && input.templateCard.kind === "kca-template"
+    ? normaliseTemplateCard(input.templateCard)
+    : undefined;
   return {
     title: clip(input.title, 80), to: clip(input.to, 4000), cc: clip(input.cc, 4000), subject: clip(input.subject, 300),
     body: clip(input.body, 500_000), quoted: clip(input.quoted, 500_000), inReplyTo: clip(input.inReplyTo, 500) || null,
@@ -42,6 +47,7 @@ function cleanData(input: DraftData): DraftData {
     uploadIds: [...new Set((Array.isArray(input.uploadIds) ? input.uploadIds : []).filter(validId))].slice(0, 10),
     ...(input.noSignature === true ? { noSignature: true } : {}),
     ...([1, 3, 7].includes(Number(input.remindDays)) ? { remindDays: Number(input.remindDays) } : {}),
+    ...(templateCard ? { templateCard } : {}),
   };
 }
 export async function getDraft(owner: string, id: string): Promise<SavedDraft | null> {

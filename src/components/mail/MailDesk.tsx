@@ -8,9 +8,11 @@ import type { AccountView } from "@/lib/mail/accounts";
 import type { SavedDraft } from "@/lib/mail/drafts";
 import type { MoveReceipt } from "@/lib/mail/moves";
 import type { MailboxInfo, Special } from "@/lib/mail/client";
-import type { ClientNote, ThreadMeta } from "@/lib/mail/kca-data";
+import type { ClientNote, Template, ThreadMeta } from "@/lib/mail/kca-data";
 import type { ConversationRow } from "@/lib/mail/conversations";
+import type { CachedBootstrap, CachedBriefing } from "@/lib/mail/cache";
 import { matchIndex, bookingHref, clientsFrom, conversationKey, metaFor, partyOf } from "@/lib/mail/kca";
+import { parseTemplateCard } from "@/lib/mail/template-card";
 import { messageIdentity } from "@/lib/mail/status";
 import ConnectMailbox from "./ConnectMailbox";
 import MailCompose, {type ComposeWindowMode, type Draft, type MailComposeHandle} from "./MailCompose";
@@ -61,15 +63,15 @@ const threadId=(accountId:string,row:Pick<MessageRow,"mailbox"|"uid">)=>`${accou
 const scopeKey=(s:MailScope)=>`${s.accountId}\0${s.view}\0${s.folder}\0${s.search}\0${s.filter}`;
 const sameScope=(a:MailScope|null|undefined,b:MailScope)=>!!a&&scopeKey(a)===scopeKey(b);
 const daysFromNow=(days:number)=>new Date(Date.now()+days*86_400_000).toISOString();
-export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",initialView="Inbox",initialLocation,initialWorkspace=null,initialDrafts=null}:{initialAccounts:AccountView[];initialQuery:string;demo?:boolean;me?:string;initialView?:View;initialLocation?:MailLocation;initialWorkspace?:Workspace|null;initialDrafts?:SavedDraft[]|null}) {
+export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",initialView="Inbox",initialLocation,initialWorkspace=null,initialDrafts=null,initialBootstrap=null,initialBriefing=null}:{initialAccounts:AccountView[];initialQuery:string;demo?:boolean;me?:string;initialView?:View;initialLocation?:MailLocation;initialWorkspace?:Workspace|null;initialDrafts?:SavedDraft[]|null;initialBootstrap?:CachedBootstrap|null;initialBriefing?:CachedBriefing|null}) {
   const start=initialLocation??{view:initialView,accountId:initialAccounts[0]?.id??"",filter:"all",search:initialQuery,clientId:"",open:null};
   const startAccount=initialAccounts.find((a)=>a.id===start.accountId)??initialAccounts[0];
   const [accounts,setAccounts]=useState(initialAccounts),[accountId,setAccountId]=useState(startAccount?.id??""),[view,setView]=useState<View>(start.view as View);
   // A conversation named in the address, waiting to be found in the list or fetched by its number.
   const [pendingOpen,setPendingOpen]=useState<MailOpen|null>(start.open);
-  const [boxes,setBoxes]=useState<MailboxInfo[]>([]),[workspace,setWorkspace]=useState<Workspace|null>(initialWorkspace),[workspaceError,setWorkspaceError]=useState("");
-  const [page,setPage]=useState<MailPage|null>(null),[tick,setTick]=useState(0);
-  const [waiting,setWaiting]=useState<WaitingResult|null>(null),[followUps,setFollowUps]=useState<FollowUpResult|null>(null),[unread,setUnread]=useState(startAccount?.last_unread_count??0),[checking,setChecking]=useState(true),[syncError,setSyncError]=useState("");
+  const [boxes,setBoxes]=useState<MailboxInfo[]>(initialBootstrap?.boxes??[]),[workspace,setWorkspace]=useState<Workspace|null>(initialWorkspace),[workspaceError,setWorkspaceError]=useState("");
+  const [page,setPage]=useState<MailPage|null>(() => initialBootstrap && startAccount ? {scope:{accountId:startAccount.id,view:start.view as View,folder:initialBootstrap.folder,search:start.search,filter:start.filter},items:initialBootstrap.items.map((row)=>({...row,accountId:startAccount.id})),total:initialBootstrap.total,error:null} : null),[tick,setTick]=useState(0);
+  const [waiting,setWaiting]=useState<WaitingResult|null>(initialBriefing?{ok:true,data:initialBriefing.waiting}:null),[followUps,setFollowUps]=useState<FollowUpResult|null>(initialBriefing?{ok:true,data:initialBriefing.followUps}:null),[unread,setUnread]=useState(initialBootstrap?.unread??startAccount?.last_unread_count??0),[checking,setChecking]=useState(true),[syncError,setSyncError]=useState("");
   const [picked,setPicked]=useState<Picked|null>(null),[thread,setThread]=useState<{messages:ThreadMessage[];loading:boolean;error:string|null}>({messages:[],loading:false,error:null});
   const [saved,setSaved]=useState<SavedDraft[]>(initialDrafts??[]),[draftsState,setDraftsState]=useState<{loading:boolean;error:string|null}>({loading:initialDrafts==null,error:null}),[draftsTick,setDraftsTick]=useState(0);
   const [filter,setFilter]=useState(start.filter),[search,setSearch]=useState(start.search),[selectedKeys,setSelectedKeys]=useState<string[]>([]);
@@ -571,6 +573,18 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
   }
   function saveNote(note:ClientNote){setWorkspace((w)=>w?{...w,notes:[...w.notes.filter((n)=>n.advertiser_email!==note.advertiser_email),note]}:w);}
   function newEmail(email=""){setDrawerOpen(false);if(!account)return;openSession({key:crypto.randomUUID(),accountId,fromEmail:account.email,draft:{title:"New email",to:email,cc:"",subject:""},signature:workspace?.signature});}
+  function useTemplate(t:Template){
+    setDrawerOpen(false);
+    if(!account)return;
+    const card=parseTemplateCard(t.body);
+    openSession({
+      key:crypto.randomUUID(),
+      accountId,
+      fromEmail:account.email,
+      draft:{title:"New email",to:"",cc:"",subject:card?.heading||t.name,body:card?card.body:t.body,...(card?{templateCard:card}:{})},
+      signature:workspace?.signature,
+    });
+  }
 
   /* Keyboard */
   useEffect(()=>{
@@ -731,7 +745,7 @@ export default function MailDesk({initialAccounts,initialQuery,demo=false,me="",
       {view==="Today"?<MorningBrief workspace={workspace} waiting={waiting} followUps={followUps} unread={totalUnread} mailboxCount={accounts.length} me={me} accountEmails={accounts.map((a)=>a.email)} onOpen={open} onGo={(target,f)=>navigate(target as View,f??"all")} headerStart={sideToggleButton} onSearchPalette={()=>setPalette(true)}/>
       :view==="Mailboxes"?<MailSettings accounts={accounts} demo={demo} me={me} staffName={workspace?.people.find((p)=>p.email.toLowerCase()===me.toLowerCase())?.name??""} onAccounts={updatedAccounts} onSignature={(id,signature)=>{if(id===accountId)setWorkspace((w)=>w?{...w,signature}:w);}} headerStart={sideToggleButton} onSearchPalette={()=>setPalette(true)}/>
       :view==="Clients"?workspace?<ClientsView workspace={workspace} clientId={clientId} onClient={(id)=>{if(!id&&backTo({clientId:""}))return;withMotion("mail-open",()=>setClientId(id));}} onNote={saveNote} onNew={newEmail} onOpen={open} headerStart={sideToggleButton} onSearchPalette={()=>setPalette(true)}/>:<div className="panel empty-state">{workspaceError||"Loading clients"}</div>
-      :view==="Templates"?workspace?<TemplatesView templates={workspace.templates} onUpdated={()=>setTick((n)=>n+1)} headerStart={sideToggleButton} onSearchPalette={()=>setPalette(true)}/>:<div className="panel empty-state">{workspaceError||"Loading templates"}</div>
+      :view==="Templates"?workspace?<TemplatesView templates={workspace.templates} onUpdated={()=>setTick((n)=>n+1)} onUseTemplate={useTemplate} headerStart={sideToggleButton} onSearchPalette={()=>setPalette(true)}/>:<div className="panel empty-state">{workspaceError||"Loading templates"}</div>
       :view==="Drafts"?<section className="panel main split-view" aria-label="Drafts">
         <header className="view-head">
           {sideToggleButton}

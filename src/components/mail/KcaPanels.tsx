@@ -9,6 +9,7 @@ import type { ConversationRow } from "@/lib/mail/conversations";
 import type { ClientNote, Template } from "@/lib/mail/kca-data";
 import { mailRequest } from "./mail-request";
 import { avatarTone, bookingDates, briefDate, dayTile, fullTime, initials, listTime, money, number, stageLabel, stageTone, waitingFor } from "./mail-format";
+import { brandedTemplatePresets, cardFromLegacyTemplate, defaultTemplateCard, isBrandedTemplate, parseTemplateCard, renderBrandedEmailHtml, serializeTemplateCard, templatePlainBody, templatePreviewText, type EmailTemplateAccent, type EmailTemplateCard, type EmailTemplateTheme } from "@/lib/mail/template-card";
 import MailIcon from "./MailIcon";
 import QuickQuote from "./QuickQuote";
 import BookingHero from "./BookingHero";
@@ -379,40 +380,185 @@ function ClientDetail({client:c,workspace:w,onBack,onNew,onOpen,onNote}:{client:
   </div></div>;
 }
 
-function TemplateEditor({ active, adding, count, onSaved, onDeleted, onCancel }: {
+const PRESETS = brandedTemplatePresets();
+
+function TemplateEditor({ active, adding, count, onSaved, onDeleted, onUseTemplate, onCancel }: {
   active: Template | null; adding: boolean; count: number;
-  onSaved: () => void; onDeleted: (id: string) => void; onCancel?: () => void;
+  onSaved: () => void; onDeleted: (id: string) => void; onUseTemplate?: (template: Template) => void; onCancel?: () => void;
 }) {
   const [name, setName] = useState(active?.name ?? "");
-  const [body, setBody] = useState(active?.body ?? "");
+  const [mode, setMode] = useState<"branded" | "text">(() => (adding || !active || isBrandedTemplate(active.body) ? "branded" : "text"));
+  const [card, setCard] = useState<EmailTemplateCard>(() =>
+    active ? (parseTemplateCard(active.body) ?? cardFromLegacyTemplate(active.name, active.body)) : defaultTemplateCard(),
+  );
+  const [text, setText] = useState(() => (active ? templatePlainBody(active.body) : ""));
   const [order, setOrder] = useState(active?.sort_order ?? count);
+  const [surface, setSurface] = useState<"light" | "dark">("light");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDialog, ask] = useConfirm();
 
+  const patchCard = (part: Partial<EmailTemplateCard>) => {
+    setMessage("");
+    setCard((old) => ({ ...old, ...part }));
+  };
+
+  const updateHighlight = (index: number, key: "label" | "value", val: string) => {
+    setMessage("");
+    setCard((old) => {
+      const next = [...old.highlights];
+      next[index] = { ...next[index], [key]: val };
+      return { ...old, highlights: next };
+    });
+  };
+
+  const addHighlight = () => {
+    setCard((old) => (old.highlights.length >= 4 ? old : { ...old, highlights: [...old.highlights, { label: "", value: "" }] }));
+  };
+
+  const removeHighlight = (index: number) => {
+    setCard((old) => ({ ...old, highlights: old.highlights.filter((_, i) => i !== index) }));
+  };
+
+  const applyPreset = (presetId: string) => {
+    const hit = PRESETS.find((p) => p.id === presetId);
+    if (!hit) return;
+    setMessage("");
+    if (!name.trim()) setName(hit.name);
+    setCard({ ...hit.card });
+    setMode("branded");
+  };
+
+  const currentPayload = mode === "branded" ? serializeTemplateCard(card) : text;
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setMessage("");
-    const r = await mailRequest(mailSaveTemplate({ id: active?.id, name, body, sort_order: Number(order) }));
+    const r = await mailRequest(mailSaveTemplate({ id: active?.id, name, body: currentPayload, sort_order: Number(order) }));
     setBusy(false);
     if (r.ok) { onSaved(); setMessage("Template saved"); } else setMessage(r.error);
   }
 
   async function remove() {
     if (!active) return;
-    if (!await ask({ title: `Delete “${active.name}”?`, text: "This quick reply will be removed for everyone on the team.", action: "Delete template" })) return;
+    if (!await ask({ title: `Delete “${active.name}”?`, text: "This email template will be removed for everyone on the team.", action: "Delete template" })) return;
     setBusy(true); setMessage("");
     const r = await mailRequest(mailDeleteTemplate(active.id));
     setBusy(false);
     if (r.ok) { onDeleted(active.id); } else setMessage(r.error);
   }
 
+  const previewHtml = useMemo(
+    () => (mode === "branded" ? renderBrandedEmailHtml(card, card.body, { preview: true }) : ""),
+    [mode, card],
+  );
+
   return <>
-    <div className="tpl-editor">
+    <div className="tpl-designer">
       <form className="tpl-form" onSubmit={save}>
-        <label className="field"><span>Name</span><input name="name" required maxLength={100} placeholder="e.g. Send quote" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field"><span>Sort order</span><input name="order" type="number" step={1} required min={-100000} max={100000} value={order} onChange={(e) => setOrder(Number(e.target.value))} /><small className="muted">Shared with staff. Lower numbers appear first.</small></label>
-        <label className="field"><span>Text</span><textarea name="body" required rows={9} maxLength={10000} placeholder="Write the quick reply text..." value={body} onChange={(e) => setBody(e.target.value)} /><small className="muted">Shown as a one-click quick reply under every conversation.</small></label>
+        <div className="sig-mode-bar">
+          <div className="client-seg" role="group" aria-label="Template format">
+            <button type="button" aria-pressed={mode === "branded"} onClick={() => { if (mode === "text") { setCard(cardFromLegacyTemplate(name, text)); setMode("branded"); } }}>Branded design</button>
+            <button type="button" aria-pressed={mode === "text"} onClick={() => { if (mode === "branded") { setText(card.body || text); setMode("text"); } }}>Plain text</button>
+          </div>
+          {onUseTemplate && (
+            <button
+              type="button"
+              className="btn line sm tpl-use-btn"
+              onClick={() => onUseTemplate({ id: active?.id ?? "new", name: name.trim() || card.heading || "New email", body: currentPayload, sort_order: Number(order), created_by: active?.created_by ?? null })}
+            >
+              <MailIcon name="compose" size="xs" />Use in new email
+            </button>
+          )}
+        </div>
+
+        <div className="sig-form-grid">
+          <label className="field"><span>Name</span><input name="name" required maxLength={100} placeholder="e.g. Commercial quote" value={name} onChange={(e) => { setMessage(""); setName(e.target.value); }} /></label>
+          <label className="field"><span>Sort order</span><input name="order" type="number" step={1} required min={-100000} max={100000} value={order} onChange={(e) => setOrder(Number(e.target.value))} /></label>
+        </div>
+
+        {mode === "branded" ? <>
+          <div className="tpl-presets">
+            <span className="sig-mini-label">Starter designs</span>
+            <div className="tpl-preset-row">
+              {PRESETS.map((p) => (
+                <button key={p.id} type="button" className="chip" title={p.description} onClick={() => applyPreset(p.id)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="tpl-style-grid">
+            <div>
+              <span className="sig-mini-label">Layout</span>
+              <div className="client-seg" role="group" aria-label="Template layout">
+                {([["letterhead", "Letterhead"], ["spotlight", "Spotlight"], ["quote", "Quote card"], ["minimal", "Minimal"]] as [EmailTemplateTheme, string][]).map(([k, lbl]) => (
+                  <button key={k} type="button" aria-pressed={card.theme === k} onClick={() => patchCard({ theme: k })}>{lbl}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="sig-mini-label">Colour</span>
+              <div className="client-seg" role="group" aria-label="Template colour">
+                {([["gold", "Gold"], ["emerald", "Emerald"], ["obsidian", "Obsidian"]] as [EmailTemplateAccent, string][]).map(([k, lbl]) => (
+                  <button key={k} type="button" aria-pressed={card.accent === k} onClick={() => patchCard({ accent: k })}>{lbl}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="sig-form-grid">
+            <label className="field"><span>Header tag</span><input type="text" maxLength={80} placeholder="KWETU CONNECT ADVERTISING" value={card.eyebrow} onChange={(e) => patchCard({ eyebrow: e.target.value })} /></label>
+            <label className="field"><span>Greeting</span><input type="text" maxLength={100} placeholder="Hello," value={card.greeting} onChange={(e) => patchCard({ greeting: e.target.value })} /></label>
+            <label className="field sig-field-full"><span>Headline</span><input type="text" maxLength={140} placeholder="Your Eldoret billboard update" value={card.heading} onChange={(e) => patchCard({ heading: e.target.value })} /></label>
+          </div>
+
+          <label className="field">
+            <span>Message</span>
+            <textarea name="body" required rows={5} maxLength={7200} placeholder="Write the email message... **Bold**, *italic*, bullet lists and links are styled in the card." value={card.body} onChange={(e) => patchCard({ body: e.target.value })} />
+          </label>
+
+          <div className="tpl-highlights">
+            <div className="tpl-highlights-head">
+              <span className="sig-mini-label">Key details box (optional, up to 4 rows)</span>
+              {card.highlights.length < 4 && (
+                <button type="button" className="btn ghost sm" onClick={addHighlight}><MailIcon name="plus" size="xs" />Add row</button>
+              )}
+            </div>
+            {card.highlights.map((row, idx) => (
+              <div className="tpl-highlight-row" key={idx}>
+                <input type="text" aria-label={`Row ${idx + 1} label`} maxLength={48} placeholder="e.g. Location" value={row.label} onChange={(e) => updateHighlight(idx, "label", e.target.value)} />
+                <input type="text" aria-label={`Row ${idx + 1} value`} maxLength={140} placeholder="e.g. Kisumu Ndogo Road" value={row.value} onChange={(e) => updateHighlight(idx, "value", e.target.value)} />
+                <button type="button" className="btn ghost icon" aria-label={`Remove row ${idx + 1}`} onClick={() => removeHighlight(idx)}><MailIcon name="x" size="xs" /></button>
+              </div>
+            ))}
+          </div>
+
+          <div className="sig-form-grid">
+            <label className="field"><span>Button text (optional)</span><input type="text" maxLength={60} placeholder="View booking page" value={card.ctaLabel} onChange={(e) => patchCard({ ctaLabel: e.target.value })} /></label>
+            <label className="field"><span>Button link URL</span><input type="text" maxLength={240} placeholder="https://kwetuconnectads.co.ke/book" value={card.ctaUrl} onChange={(e) => patchCard({ ctaUrl: e.target.value })} /></label>
+            <label className="field"><span>Closing line</span><input type="text" maxLength={80} placeholder="Warm regards," value={card.closing} onChange={(e) => patchCard({ closing: e.target.value })} /></label>
+            <label className="field"><span>Footer note</span><input type="text" maxLength={180} placeholder="Kwetu Connect Advertising | Eldoret" value={card.footerNote} onChange={(e) => patchCard({ footerNote: e.target.value })} /></label>
+          </div>
+
+          <label className="sig-check-row">
+            <input type="checkbox" checked={card.showLogo} onChange={(e) => patchCard({ showLogo: e.target.checked })} />
+            <span>Show Kwetu Connect logo mark in header</span>
+          </label>
+        </> : <>
+          <label className="field">
+            <span>Text</span>
+            <textarea name="body" required rows={9} maxLength={10000} placeholder="Write the email template text..." value={text} onChange={(e) => { setMessage(""); setText(e.target.value); }} />
+            <small className="muted">Plain text template for fast insertion into any reply or new email.</small>
+          </label>
+          <div>
+            <button type="button" className="btn line sm" onClick={() => { setCard(cardFromLegacyTemplate(name, text)); setMode("branded"); }}>
+              <MailIcon name="compose" size="xs" />Upgrade to branded design
+            </button>
+          </div>
+        </>}
+
         <div className="btn-row">
           <button type="submit" className="btn gold" disabled={busy}><MailIcon name="check" size="xs" />{adding ? "Create template" : "Save"}</button>
           {active && <button type="button" className="btn line bad-btn" disabled={busy} onClick={() => void remove()}><MailIcon name="trash" size="xs" />Delete</button>}
@@ -420,19 +566,40 @@ function TemplateEditor({ active, adding, count, onSaved, onDeleted, onCancel }:
         </div>
         {message && <p className="tpl-status" role="status">{message}</p>}
       </form>
+
       <div className="tpl-preview-col">
-        <div className="sec-h" style={{ marginTop: 0 }}><MailIcon name="eye" size="sm" />How it looks in a reply</div>
-        <div className="tpl-preview">
-          <div className="tpl-bub-h"><b>You</b><span>to client</span></div>
-          <div className="tpl-bub-b">{body.trim() || "Start typing on the left to preview your quick reply."}</div>
+        <div className="sig-preview-head">
+          <div className="sec-h" style={{ margin: 0 }}><MailIcon name="eye" size="sm" />{mode === "branded" ? "Email preview" : "How it looks in a reply"}</div>
+          {mode === "branded" && (
+            <div className="client-seg sig-surface-seg" role="group" aria-label="Template preview background">
+              <button type="button" aria-pressed={surface === "light"} onClick={() => setSurface("light")}>Light</button>
+              <button type="button" aria-pressed={surface === "dark"} onClick={() => setSurface("dark")}>Dark</button>
+            </div>
+          )}
         </div>
+        {mode === "branded" ? (
+          <div className="card sig-preview-box tpl-stage-box">
+            <div className="tpl-inbox-meta">
+              <span><b>From</b> Kwetu Connect Advertising</span>
+              <span><b>Subject</b> {card.heading || name || "Campaign update"}</span>
+            </div>
+            <div className="sig-preview-stage tpl-email-stage" data-surface={surface}>
+              <div className="tpl-email-render" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+            </div>
+          </div>
+        ) : (
+          <div className="tpl-preview">
+            <div className="tpl-bub-h"><b>You</b><span>to client</span></div>
+            <div className="tpl-bub-b">{text.trim() || "Start typing on the left to preview your template."}</div>
+          </div>
+        )}
       </div>
     </div>
     {confirmDialog}
   </>;
 }
 
-export function TemplatesView({templates,onUpdated,headerStart,onSearchPalette}:{templates:Template[];onUpdated:()=>void;headerStart?:ReactNode;onSearchPalette?:()=>void}) {
+export function TemplatesView({templates,onUpdated,onUseTemplate,headerStart,onSearchPalette}:{templates:Template[];onUpdated:()=>void;onUseTemplate?:(template:Template)=>void;headerStart?:ReactNode;onSearchPalette?:()=>void}) {
   const [search, setSearch] = useState("");
   const [pickedId, setPickedId] = useState<string | null>(templates[0]?.id ?? null);
   const [adding, setAdding] = useState(templates.length === 0);
@@ -440,7 +607,7 @@ export function TemplatesView({templates,onUpdated,headerStart,onSearchPalette}:
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q ? templates.filter((t) => `${t.name} ${t.body}`.toLowerCase().includes(q)) : templates;
+    return q ? templates.filter((t) => `${t.name} ${templatePreviewText(t.body)} ${templatePlainBody(t.body)}`.toLowerCase().includes(q)) : templates;
   }, [templates, search]);
 
   const active = adding ? null : (templates.find((t) => t.id === pickedId) ?? templates[0] ?? null);
@@ -450,7 +617,7 @@ export function TemplatesView({templates,onUpdated,headerStart,onSearchPalette}:
   return <div className="split-view">
     <header className="view-head">
       {headerStart}
-      <h1>Templates <small>{templates.length} quick {templates.length === 1 ? "reply" : "replies"}</small></h1>
+      <h1>Templates <small>{templates.length} email {templates.length === 1 ? "template" : "templates"}</small></h1>
       <span className="vh-sp" />
       <button type="button" className="btn line sm" onClick={startNew}><MailIcon name="plus" size="xs" />New template</button>
       {onSearchPalette && <button type="button" className="vsearch" onClick={onSearchPalette} aria-label="Search mail, clients and bookings"><MailIcon name="search" size="xs" /><span>Search mail, clients, bookings</span><kbd>/</kbd></button>}
@@ -464,7 +631,10 @@ export function TemplatesView({templates,onUpdated,headerStart,onSearchPalette}:
           {filtered.length ? filtered.map((t) => (
             <button type="button" className="cl-row template-row" key={t.id} aria-current={!adding && active?.id === t.id} onClick={() => pick(t)}>
               <span className="av" data-tone="amber"><MailIcon name="templates" size="xs" /></span>
-              <span className="cl-main"><b>{t.name}</b><span>{t.body.replace(/\n/g, " ")}</span></span>
+              <span className="cl-main">
+                <b>{t.name}{isBrandedTemplate(t.body) && <span className="pill mute tpl-kind-pill">Branded</span>}</b>
+                <span>{templatePreviewText(t.body)}</span>
+              </span>
             </button>
           )) : <p className="empty-state">{templates.length ? "No templates match." : "No templates yet."}</p>}
         </div>
@@ -484,6 +654,7 @@ export function TemplatesView({templates,onUpdated,headerStart,onSearchPalette}:
               setAdding(!next);
               onUpdated();
             }}
+            onUseTemplate={onUseTemplate}
             onCancel={adding && templates.length > 0 ? () => { setAdding(false); setPickedId(templates[0].id); } : undefined}
           />
         </div></div>

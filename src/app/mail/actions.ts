@@ -5,7 +5,8 @@ import type { ImapFlow } from "imapflow";
 import { requireStaff } from "@/lib/auth/server";
 import { listAccounts, loadAccount, ownedAccount, removeAccount, saveAccount, recordSync, mailboxPeople, staffDirectory, addMember, removeMember, renameAccount, type AccountView } from "@/lib/mail/accounts";
 import { connectionCandidates, detectMailbox } from "@/lib/mail/autoconfig";
-import { classify, explain, extractSnippet, MAX_ATTACHMENT_BYTES, MailError, normaliseSubject, parseSource, pathOf, testImap, transporter, verifySmtp, withImap, type MailAccount, type Address, type MailboxInfo, type ParsedMessage, type Special } from "@/lib/mail/client";
+import { classify, explain, extractSnippet, hasAttachment, MAX_ATTACHMENT_BYTES, MailError, normaliseSubject, parseSource, pathOf, testImap, transporter, verifySmtp, withImap, type MailAccount, type Address, type MailboxInfo, type ParsedMessage, type Special } from "@/lib/mail/client";
+import { clearFolderCache, patchCachedFlags, removeCachedMessages, writeFolderSnapshot } from "@/lib/mail/cache";
 import { saveDraft, listDrafts, deleteDraft, loadUploads, sendOnce, type DraftData } from "@/lib/mail/drafts";
 import { encryptSecret } from "@/lib/mail/crypto";
 import { moveMessages, undoMove, type MoveKind, type MoveReceipt } from "@/lib/mail/moves";
@@ -165,12 +166,6 @@ export interface MessageRow {
 
 export interface ListQuery { unread?: boolean; flagged?: boolean; text?: string }
 
-function hasAttachment(node: { disposition?: string; childNodes?: unknown[] } | undefined): boolean {
-  if (!node) return false;
-  if (node.disposition === "attachment") return true;
-  return (node.childNodes ?? []).some((n) => hasAttachment(n as { disposition?: string; childNodes?: unknown[] }));
-}
-
 async function fetchFolderPage(
   c: ImapFlow,
   accountEmail: string,
@@ -249,7 +244,7 @@ export async function mailBootstrap(accountId: string, preferredSpecial: Special
           : { items: [], total: 0 };
       return { boxes, unread, folder, ...list };
     }
-    return withImap(account, async (c) => {
+    const bootstrap = await withImap(account, async (c) => {
       const boxes = classify(await c.list());
       const inbox = pathOf(boxes, "inbox") ?? "INBOX";
       const status = await c.status(inbox, { unseen: true });
@@ -263,6 +258,10 @@ export async function mailBootstrap(accountId: string, preferredSpecial: Special
           : { items: [], total: 0 };
       return { boxes, unread, folder, ...list };
     });
+    if (!query.unread && !query.flagged && !text && bootstrap.folder && bootstrap.folder !== "__starred__") {
+      await writeFolderSnapshot(account.id, bootstrap.boxes, bootstrap.unread, bootstrap.folder, bootstrap.items, bootstrap.total, { pruneWindow: true }).catch(() => undefined);
+    }
+    return bootstrap;
   });
 }
 
@@ -276,7 +275,11 @@ export async function mailList(accountId: string, mailbox: string, query: ListQu
     const size = Math.min(60, Math.max(1, Math.floor(Number(limit) || 40)));
     if (folder === "__starred__") return starredMessages(account, text, !!query.unread, start, size);
     if (isDemoAccount(account)) return demoList(account, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, start, size);
-    return withImap(account, (c) => fetchFolderPage(c, account.email, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, start, size));
+    const list = await withImap(account, (c) => fetchFolderPage(c, account.email, folder, { unread: !!query.unread, flagged: !!query.flagged, text }, start, size));
+    if (start === 0 && !query.unread && !query.flagged && !text) {
+      await writeFolderSnapshot(account.id, null, null, folder, list.items, list.total, { pruneWindow: true }).catch(() => undefined);
+    }
+    return list;
   });
 }
 
@@ -295,7 +298,7 @@ export async function mailThread(accountId: string, mailbox: string, uid: number
     const key = normaliseSubject(String(subject ?? "")).slice(0, 200);
     const markRead = peek !== true;
     if (isDemoAccount(account)) return demoThread(account, folder, opened, key, markRead);
-    return withImap(account, async (c) => {
+    const result = await withImap(account, async (c) => {
       const sent = sentPath !== undefined ? (sentPath ? folderOk(sentPath) : undefined) : pathOf(classify(await c.list().catch(() => [])), "sent");
       const foldersToCheck = sent && sent !== folder ? [folder, sent] : [folder];
       type EnvelopeCandidate = {
@@ -384,6 +387,8 @@ export async function mailThread(accountId: string, mailbox: string, uid: number
       if (!openedMessage) throw new MailError("That message is no longer there.");
       return out.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.uid - b.uid);
     });
+    if (markRead) await patchCachedFlags(account.id, folder, [opened], { seen: true });
+    return result;
   });
 }
 
@@ -393,11 +398,19 @@ export async function mailMove(accountId: string, mailbox: string, uids: number[
   return run("move", async (me) => {
     const account = await loadAccount(me, accountId);
     if (!["archive", "trash", "spam", "inbox"].includes(action)) throw new MailError("Choose a destination.");
-    return moveMessages(account, folderOk(mailbox), uids, action);
+    const folder = folderOk(mailbox);
+    const receipt = await moveMessages(account, folder, uids, action);
+    if (!isDemoAccount(account)) await removeCachedMessages(account.id, folder, uids);
+    return receipt;
   });
 }
 export async function mailUndoMove(receipt: MoveReceipt) {
-  return run("undo move", async (me) => { await undoMove(await loadAccount(me, receipt.accountId), receipt); return true; });
+  return run("undo move", async (me) => {
+    const account = await loadAccount(me, receipt.accountId);
+    await undoMove(account, receipt);
+    if (!isDemoAccount(account)) await clearFolderCache(account.id, receipt.target);
+    return true;
+  });
 }
 
 /** Moves or marks messages. Moving to the bin is reversible, there is no permanent delete here. */
@@ -427,6 +440,9 @@ export async function mailAct(accountId: string, mailbox: string, uids: number[]
         }
       } finally { lock.release(); }
     });
+    if (action === "read" || action === "unread") await patchCachedFlags(account.id, folder, list, { seen: action === "read" });
+    else if (action === "star" || action === "unstar") await patchCachedFlags(account.id, folder, list, { flagged: action === "star" });
+    else await removeCachedMessages(account.id, folder, list);
     return true;
   });
 }
@@ -513,6 +529,7 @@ export async function mailSend(input: SendInput) {
         if (answers) {
           const lock = await c.getMailboxLock(answers.mailbox);
           try { await c.messageFlagsAdd(String(answers.uid), ["\\Answered"], { uid: true }); } finally { lock.release(); }
+          await patchCachedFlags(account.id, answers.mailbox, [answers.uid], { answered: true });
         }
       }).catch(() => undefined);
     }

@@ -2,12 +2,10 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Barlow_Condensed } from "next/font/google";
 import PublicChrome from "@/components/PublicChrome";
+import PublicEffects from "@/components/PublicEffects";
 import { themeScript, workspaceFonts } from "@/components/workspace/Workspace";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import FloatingButtons from "@/components/FloatingButtons";
-import SmoothScroll from "@/components/SmoothScroll";
-import PixelWaveButtons from "@/components/PixelWaveButtons";
 import "./globals.css";
 
 const archivo = localFont({
@@ -141,10 +139,10 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <PublicChrome><SmoothScroll /><PixelWaveButtons /></PublicChrome>
+        <PublicEffects />
         <PublicChrome><Navbar /></PublicChrome>
         <main id="main-content" className="flex-1 -mt-[88px]">{children}</main>
-        <PublicChrome><Footer /><FloatingButtons /></PublicChrome>
+        <PublicChrome><Footer /></PublicChrome>
       </body>
     </html>
   );
