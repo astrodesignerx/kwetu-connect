@@ -1884,7 +1884,7 @@ button.pay-ghost { width: 100%; background: transparent; cursor: pointer; }
 .my-bookings-empty { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted-foreground); }
 .my-bookings-find { display: flex; align-items: center; gap: 8px; padding: 8px 4px 2px; border-top: 1px solid var(--border); font-size: 12.5px; font-weight: 700; color: var(--amber-text); text-decoration: none; }
 .my-bookings-find:hover { text-decoration: underline; }
-@media (max-width: 640px) { .my-bookings-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .my-bookings-button { padding: 0 12px; } }
+@media (max-width: 640px) { .book-header { position: relative; } .my-bookings, .book-more { position: static; } .my-bookings-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .my-bookings-button { padding: 0 12px; } .my-bookings-panel { left: 12px; right: 12px; top: calc(100% + 4px); width: auto; } .book-more-menu { right: 12px; top: calc(100% + 4px); } }
 
 .quote-editing { display: inline-flex; align-items: center; gap: 8px; }
 .quote-editing span { padding: 4px 8px; border-radius: 6px; background: var(--primary); color: #141414; letter-spacing: .08em; }
@@ -2537,6 +2537,7 @@ button.pay-ghost { width: 100%; background: transparent; cursor: pointer; }
   .v2-quote .quote-price { font-size: 43px; }
   .v2-quote .quote-top { flex-wrap: nowrap; }
   .quote-dock { border-radius: 18px 18px 0 0; background: #17120ef2; color: #f8f2ea; border-color: #ffecd633; backdrop-filter: blur(12px); }
+  .quote-dock .dock-price small { color: #c4b8aa; }
   .quote-dock .timetable-button { background: var(--v2-gradient); color: #1d1006; border: 0; border-radius: 10px; }
   .booking-canvas { padding-bottom: 100px; }
 }
@@ -2628,6 +2629,8 @@ button.pay-ghost { width: 100%; background: transparent; cursor: pointer; }
 @keyframes v2-theme-in { from { opacity: 0; } }
 @media (max-width: 767px) {
   .booking-canvas .booking-controls > .dates-card { min-height: 332px; flex: none; }
+  .booking-canvas .dates-card .calendar-grid { grid-auto-rows: 36px; }
+  .booking-canvas .calendar-day { width: 36px; height: 36px; min-height: 36px; padding: 0; display: grid; place-items: center; font-size: 13px; }
   .v2-detail-header { flex-wrap: wrap; gap: 12px; }
   .v2-detail-header .v2-detail-identity { flex-basis: 100%; }
   .v2-detail-move { max-width: none; width: 100%; }

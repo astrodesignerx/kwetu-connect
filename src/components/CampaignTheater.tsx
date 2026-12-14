@@ -99,8 +99,8 @@ export default function CampaignTheater() {
                 className="h-full w-full object-cover"
               />
             )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-            <div className="absolute top-4 left-4 flex items-center gap-2">
+            <div className="pointer-events-none hidden sm:block absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex items-center gap-2">
               <span className="inline-block px-2 py-0.5 rounded text-[0.6875rem] font-semibold text-brand-500 uppercase tracking-wider bg-black/50 backdrop-blur-sm">
                 {campaign.category}
               </span>
@@ -108,34 +108,34 @@ export default function CampaignTheater() {
                 {campaign.term}
               </span>
             </div>
-            <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-end gap-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-xl sm:text-2xl font-bold text-white leading-tight truncate">
-                  {campaign.title}
-                </p>
-                <p className="text-sm text-gray-300 mt-1 truncate">
-                  {campaign.client}
-                </p>
-                <p className="text-sm text-gray-400 leading-relaxed mt-2 max-w-2xl line-clamp-2">
-                  {campaign.description}
-                </p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setOpen(true)}
-                  className="group btn-sweep inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-500 text-black text-sm font-semibold transition-all duration-200 cursor-pointer border-none no-underline"
-                >
-                  <ArrowsOut size={16} weight="bold" />
-                  Watch fullscreen
-                </button>
-                <Link
-                  href={ctaHref()}
-                  className="btn-outline inline-flex items-center px-6 py-3 rounded-full border border-white/25 text-sm font-semibold text-gray-200 hover:bg-white/10 no-underline"
-                >
-                  {PUBLIC_BOOKING_OPEN ? "Book plays like this" : ctaLabel}
-                </Link>
-              </div>
+          </div>
+          <div className="p-5 sm:p-7 sm:absolute sm:inset-x-0 sm:bottom-0 flex flex-col sm:flex-row sm:items-end gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-xl sm:text-2xl font-bold text-white leading-tight truncate">
+                {campaign.title}
+              </p>
+              <p className="text-sm text-gray-300 mt-1 truncate">
+                {campaign.client}
+              </p>
+              <p className="text-sm text-gray-400 leading-relaxed mt-2 max-w-2xl line-clamp-2">
+                {campaign.description}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="group btn-sweep inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-500 text-black text-sm font-semibold transition-all duration-200 cursor-pointer border-none no-underline"
+              >
+                <ArrowsOut size={16} weight="bold" />
+                Watch fullscreen
+              </button>
+              <Link
+                href={ctaHref()}
+                className="btn-outline inline-flex items-center px-6 py-3 rounded-full border border-white/25 text-sm font-semibold text-gray-200 hover:bg-white/10 no-underline"
+              >
+                {PUBLIC_BOOKING_OPEN ? "Book plays like this" : ctaLabel}
+              </Link>
             </div>
           </div>
         </div>
@@ -245,7 +245,10 @@ export default function CampaignTheater() {
             <ArrowRight size={20} weight="bold" />
           </button>
 
-          <div className="relative w-full max-w-6xl mx-4 sm:mx-8 rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl animate-modal-in max-h-[92vh] flex flex-col">
+          <div
+            className="relative w-full max-w-6xl mx-4 sm:mx-8 rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl animate-modal-in max-h-[92vh] flex flex-col"
+            data-lenis-prevent
+          >
             <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/10 shrink-0">
               <div className="min-w-0">
                 <p className="text-[0.6875rem] font-semibold text-brand-500 uppercase tracking-wider">

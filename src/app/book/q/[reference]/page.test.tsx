@@ -42,6 +42,14 @@ describe("public advert controls", () => {
     expect(markup).toContain("Refunds apply only if we cannot run your advert.");
     expect(markup).toContain("not sent yet");
     expect(markup).not.toContain('name="advert"');
+    expect(markup).toContain(`href="/book?&amp;edit=${booking.reference}"`);
+    expect(markup).toContain("Change the plan");
+  });
+  it("offers WhatsApp plan changes once paid instead of direct /book edit", async () => {
+    booking.status = "Paid";
+    const markup = await html();
+    expect(markup).toContain("Ask KCA to change it");
+    expect(markup).not.toContain("Change the plan");
   });
   it("renders the escaped refusal reason and a replacement form with the booked length", async () => {
     booking = { ...booking, status: "Paid", adverts: 1, advertState: "refused", refusedReason: "Use <larger> text." };

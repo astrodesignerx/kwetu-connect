@@ -1,4 +1,6 @@
-﻿import { signIn } from "../auth-actions";
+﻿import { redirect } from "next/navigation";
+import { signIn } from "../auth-actions";
+import { signedInStaff } from "@/lib/auth/server";
 import { isMemoryMode } from "@/lib/store";
 import { safeSignInNext } from "@/lib/auth/next";
 import { ActionForm } from "@/components/manage/ActionForm";
@@ -8,6 +10,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const demo = isMemoryMode();
   const { error, next } = await searchParams;
   const dest = safeSignInNext(next);
+  if (await signedInStaff()) redirect(dest);
   return (
     <section className="staff-card mx-auto max-w-md space-y-6">
       <h1 className="text-2xl font-bold">{demo ? "Demo sign-in" : "KCA staff sign-in"}</h1>

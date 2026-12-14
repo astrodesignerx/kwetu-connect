@@ -73,6 +73,7 @@ export default function PixelWaveButtons() {
     const supportsRoundRect = typeof ctx.roundRect === "function";
 
     const draw = (now: number) => {
+      if (active && !active.isConnected) active = null;
       if (!start) start = now;
       const t = (now - start) / 1000;
 

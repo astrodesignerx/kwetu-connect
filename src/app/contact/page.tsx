@@ -1,22 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle } from "@phosphor-icons/react";
 import AnimatedSection from "@/components/AnimatedSection";
 import AnimatedItem from "@/components/AnimatedItem";
 
 type EnquiryType = "advertiser" | "partner";
-
-function subscribeLocation(notify: () => void) {
-  window.addEventListener("popstate", notify);
-  return () => window.removeEventListener("popstate", notify);
-}
-const getUrlEnquiryType = (): EnquiryType =>
-  new URLSearchParams(window.location.search).get("type") === "partner"
-    ? "partner"
-    : "advertiser";
-const getServerEnquiryType = (): EnquiryType => "advertiser";
 
 const advertiserNeeds = [
   "Brand / Business Campaign",
@@ -34,14 +25,23 @@ const partnershipTypes = [
   "Strategic Partnership",
 ];
 
+function ContactWithParams() {
+  const searchParams = useSearchParams();
+  const urlMode: EnquiryType = searchParams.get("type") === "partner" ? "partner" : "advertiser";
+  return <ContactContent urlMode={urlMode} />;
+}
+
 export default function ContactPage() {
-  const urlMode = useSyncExternalStore(
-    subscribeLocation,
-    getUrlEnquiryType,
-    getServerEnquiryType
+  return (
+    <Suspense fallback={<ContactContent urlMode="advertiser" />}>
+      <ContactWithParams />
+    </Suspense>
   );
-  const [selectedMode, setSelectedMode] = useState<EnquiryType | null>(null);
-  const enquiryType = selectedMode ?? urlMode;
+}
+
+function ContactContent({ urlMode }: { urlMode: EnquiryType }) {
+  const [override, setOverride] = useState<{ forUrl: EnquiryType; mode: EnquiryType } | null>(null);
+  const enquiryType = override && override.forUrl === urlMode ? override.mode : urlMode;
   const [formData, setFormData] = useState({
     fullName: "",
     company: "",
@@ -55,9 +55,13 @@ export default function ContactPage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const switchMode = (mode: EnquiryType) => {
-    setSelectedMode(mode);
+    setOverride({ forUrl: urlMode, mode });
     setFormData((prev) => ({ ...prev, need: "" }));
     setErrorMessage("");
+    const nextUrl = mode === "partner" ? "/contact?type=partner" : "/contact";
+    if (typeof window !== "undefined" && `${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
   };
 
   const handleChange = (
@@ -366,11 +370,11 @@ export default function ContactPage() {
             </AnimatedItem>
 
             <AnimatedItem delay={2} className="lg:col-span-2 flex flex-col gap-6 h-full">
-              <div className="rounded-2xl bg-black p-8">
+              <div className="rounded-2xl bg-black p-6 sm:p-8">
                 <h3 className="text-xl font-semibold font-sans text-white mb-6">
                   Prefer to call or write?
                 </h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 xs:grid-cols-2 gap-3">
                   <a
                     href="tel:+254729911021"
                                         className="rounded-xl bg-white/[0.08] p-4 no-underline hover:bg-brand-500 hover:shadow-[0_0_12px_rgba(237,179,71,0.4)] transition-all duration-500 group"

@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { isStaffSession } from "@/lib/auth/server";
 import { PUBLIC_BOOKING_OPEN } from "@/lib/public-booking";
 import { getStore } from "@/lib/store";
 import { todayInNairobi } from "@/lib/store/validation";
@@ -25,9 +23,6 @@ export default async function BookPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!PUBLIC_BOOKING_OPEN && !(await isStaffSession())) {
-    redirect("/contact");
-  }
   const params = await searchParams;
   const today = todayInNairobi();
   const store = getStore();

@@ -4,7 +4,7 @@ import { useInView } from "@/hooks/useInView";
 import { Check, X } from "@phosphor-icons/react";
 
 export default function StaticVsLed() {
-  const { ref, inView } = useInView(0.5);
+  const { ref, inView } = useInView(0.1);
 
   return (
     <section id="static-vs-dooh" className="relative py-20 lg:py-24 bg-white overflow-hidden scroll-mt-[88px]">

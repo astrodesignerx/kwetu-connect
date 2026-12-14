@@ -103,7 +103,7 @@ export default function Footer({ showCTA = true }: { showCTA?: boolean }) {
         </div>
       </div>
 
-      <div className="bg-ink border-t border-[#2A2A2A] py-6">
+      <div className="bg-ink border-t border-[#2A2A2A] pt-6 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
           <p className="text-[0.75rem] sm:text-xs text-gray-400 uppercase tracking-wider text-center sm:text-left">
             &copy; {year} Kwetu Connect Advertising.

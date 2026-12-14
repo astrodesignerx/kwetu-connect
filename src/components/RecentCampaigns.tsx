@@ -187,7 +187,19 @@ export default function RecentCampaigns() {
               isHoveringRef.current = false;
               isDraggingRef.current = false;
             }}
+            onTouchStart={() => {
+              isDraggingRef.current = true;
+            }}
+            onTouchEnd={() => {
+              isDraggingRef.current = false;
+              isHoveringRef.current = false;
+            }}
+            onTouchCancel={() => {
+              isDraggingRef.current = false;
+              isHoveringRef.current = false;
+            }}
             onPointerDown={(e) => {
+              if (e.pointerType === "touch") return;
               isDraggingRef.current = true;
               isHoveringRef.current = true;
               startXRef.current = e.clientX;
@@ -195,15 +207,16 @@ export default function RecentCampaigns() {
               (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
-              if (!isDraggingRef.current) return;
+              if (e.pointerType === "touch" || !isDraggingRef.current) return;
               const dx = e.clientX - startXRef.current;
               if (viewportRef.current) {
                 viewportRef.current.scrollLeft = startScrollRef.current - dx;
               }
             }}
             onPointerUp={(e) => {
+              if (e.pointerType === "touch") return;
               isDraggingRef.current = false;
-              // stay paused while pointer is still over the viewport; mouseLeave will resume
+              // stay paused while mouse pointer is still over the viewport; mouseLeave will resume
               try {
                 (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
               } catch {}

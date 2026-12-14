@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth/server";
 import { getStore } from "@/lib/store";
 import { StoreError, todayInNairobi } from "@/lib/store/validation";
-import { addDays, formatHour, weekdayOf } from "@/lib/booking/hours";
+import { addDays, formatHour, isValidDate, weekdayOf } from "@/lib/booking/hours";
 import { scheduleCells } from "@/lib/manager-schedule";
 import ScheduleTimeline from "@/components/manage/ScheduleTimeline";
 import Link from "next/link";
@@ -26,8 +26,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const hours = (hour: number) => String(hour).padStart(2, "0");
   const openLine = open && open.open < open.close ? "Open " + hours(open.open) + " to " + hours(open.close) + " on " + WEEKDAYS[weekdayOf(today)] : "Closed on " + WEEKDAYS[weekdayOf(today)];
   // A normal week (Monday to Sunday) reads "9 to 15 Nov"; any other range uses the full range label.
-  const normalWeek = weekdayOf(from) === 1 && to === addDays(from, 6) && from.slice(0, 4) === today.slice(0, 4);
-  const label = normalWeek ? (from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : shortDate(from)) + " to " + shortDate(to) : dateRange(from, to);
+  const validDates = isValidDate(from) && isValidDate(to);
+  const normalWeek = validDates && weekdayOf(from) === 1 && to === addDays(from, 6) && from.slice(0, 4) === today.slice(0, 4);
+  const label = !validDates ? "" : normalWeek ? (from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : shortDate(from)) + " to " + shortDate(to) : dateRange(from, to);
   return <section className="pipeline-page schedule-page mg-schedule"><div className="pipeline-heading mg-intro">
       <h1 className="mg-heading">Screen schedule</h1>
       {schedule && <div className="pipeline-actions v2-heading-tools">
